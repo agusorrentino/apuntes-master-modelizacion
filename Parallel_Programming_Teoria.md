@@ -2684,6 +2684,137 @@ Gang 1
 
 Ahora utilizamos los tres niveles. Ocho lanes realizan dos iteraciones cada una. Cada fila es una secuencia de iteraciones ejecutadas por una lane; las filas pueden progresar en paralelo, sin exigir que todas se ejecuten simultáneamente.
 
+**Caso E — Reparto sólo entre workers (`worker`).**
+
+```c
+#pragma acc parallel loop worker num_gangs(1) \
+    copyin(a[0:n], b[0:n]) copyout(c[0:n])
+for (int i = 0; i < n; i++)
+    c[i] = a[i] + b[i];
+```
+
+Utilizamos un único gang y distribuimos las iteraciones entre sus workers, sin distribuirlas entre las vector lanes de cada worker.
+
+Para $W=V=2$:
+
+```text
+Gang 0
+├─ Worker 0
+│  ├─ T0: 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7
+│  └─ T1: ·
+└─ Worker 1
+   ├─ T0: 8 → 9 → 10 → 11 → 12 → 13 → 14 → 15
+   └─ T1: ·
+```
+
+Dos lanes realizan ocho iteraciones cada una.
+
+**Caso F — Reparto sólo entre vector lanes (`vector`).**
+
+```c
+#pragma acc parallel loop vector num_gangs(1) \
+    copyin(a[0:n], b[0:n]) copyout(c[0:n])
+for (int i = 0; i < n; i++)
+    c[i] = a[i] + b[i];
+```
+
+Utilizamos un único gang y repartimos las iteraciones entre las vector lanes de un único worker.
+
+```text
+Gang 0
+├─ Worker 0
+│  ├─ T0: 0 → 2 → 4 → 6 → 8 → 10 → 12 → 14
+│  └─ T1: 1 → 3 → 5 → 7 → 9 → 11 → 13 → 15
+└─ Worker 1
+   ├─ T0: ·
+   └─ T1: ·
+```
+
+Dos lanes realizan ocho iteraciones cada una.
+
+**¿Por qué hemos añadido `num_gangs(1)` en los casos E y F?**
+
+Porque, si tenemos varios gangs y no existe reparto a nivel gang, cada gang puede ejecutar redundantemente todo el bucle.
+
+Por ejemplo, con dos gangs y reparto exclusivamente vectorial:
+
+```text
+Gang 0
+├─ Worker 0
+│  ├─ T0: 0 → 2 → 4 → ... → 14
+│  └─ T1: 1 → 3 → 5 → ... → 15
+└─ Worker 1
+   ├─ T0: ·
+   └─ T1: ·
+
+Gang 1
+├─ Worker 0
+│  ├─ T0: 0 → 2 → 4 → ... → 14
+│  └─ T1: 1 → 3 → 5 → ... → 15
+└─ Worker 1
+   ├─ T0: ·
+   └─ T1: ·
+```
+
+Cada gang estaría calculando los 16 elementos. No hemos dividido el problema entre gangs, sino únicamente dentro de ellos.
+
+Esto puede producir escrituras concurrentes sobre las mismas posiciones de memoria. Para evitarlo, en estos ejemplos solicitamos un único gang.
+
+En cambio, si ya estamos dentro de un bucle exterior repartido mediante `gang`, podemos utilizar `worker` o `vector` en los bucles interiores sin duplicar el trabajo.
+
+**Caso G — Sin especificar ningún nivel (`parallel loop`).**
+
+```c
+#pragma acc parallel loop \
+    copyin(a[0:n], b[0:n]) copyout(c[0:n])
+for (int i = 0; i < n; i++)
+    c[i] = a[i] + b[i];
+```
+
+En este caso no estamos renunciando a ningún nivel de paralelismo: estamos delegando su elección al compilador.
+
+```text
+              parallel loop
+                    │
+                    ▼
+              COMPILADOR
+                    │
+          Selecciona los niveles
+                    │
+        ┌───────────┼───────────┐
+        ▼           ▼           ▼
+      gang        worker      vector
+        │           │           │
+        └───────────┴───────────┘
+                    │
+             Reparte el for
+```
+
+En GPU NVIDIA es habitual que el compilador seleccione `gang vector`, pero puede utilizar otras configuraciones.
+
+No confundir:
+
+- `parallel`: región paralela sin reparto explícito del bucle.
+- `parallel loop`: región paralela con reparto del bucle, dejando al compilador elegir los niveles.
+- `parallel loop gang`: región paralela con reparto solicitado a nivel gang.
+
+**Comparación matemática ampliada.**
+
+| Cláusulas de reparto | Lanes utilizadas por gang | Lanes totales utilizadas |
+|---|---:|---:|
+| `gang` | $1$ | $G$ |
+| `gang worker` | $W$ | $GW$ |
+| `gang vector` | $V$ | $GV$ |
+| `gang worker vector` | $WV$ | $GWV$ |
+| `worker` | $W$ | $GW$ |
+| `vector` | $V$ | $GV$ |
+| `worker vector` | $WV$ | $GWV$ |
+| Sin especificar | Automático | Automático |
+
+**Atención:** en las tres combinaciones sin `gang`, el trabajo se distribuye dentro de cada gang, pero no necesariamente entre gangs. Si no existe un reparto exterior a nivel gang, el cálculo puede repetirse.
+
+Las cantidades anteriores representan el modelo lógico idealizado, suponiendo que se utilizan los tamaños indicados y existe suficiente trabajo.
+
 **Comparación matemática.** En este modelo de reparto equilibrado, sea $p$ el número de lanes utilizadas para distribuir el bucle:
 
 | Cláusulas | Lanes utilizadas $p$ | Ejemplo $G=W=V=2$ | Iteraciones por lane ($n=16$) |
