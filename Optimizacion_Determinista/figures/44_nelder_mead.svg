@@ -1,0 +1,398 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="756.777241pt" height="241.67952pt" viewBox="0 0 756.777241 241.67952" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-05T01:01:22.465954</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.10.8, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 241.67952 
+L 756.777241 241.67952 
+L 756.777241 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 8.64 233.03952 
+L 100.137241 233.03952 
+L 100.137241 24.238125 
+L 8.64 24.238125 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1"/>
+   <g id="matplotlib.axis_2"/>
+   <g id="patch_3">
+    <path d="M 22.716499 113.389282 
+L 79.022493 99.312784 
+L 55.561662 169.695277 
+z
+" clip-path="url(#p4f816e18ba)" style="fill: #17648a; opacity: 0.1; stroke: #17648a; stroke-width: 1.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_1">
+    <path d="M 22.716499 113.389282 
+L 79.022493 99.312784 
+L 46.177329 43.00679 
+L 22.716499 113.389282 
+" clip-path="url(#p4f816e18ba)" style="fill: none; stroke-dasharray: 4.81,2.08; stroke-dashoffset: 0; stroke: #8b98a4; stroke-width: 1.3"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 22.716499 113.389282 
+L 79.022493 99.312784 
+L 55.561662 169.695277 
+L 22.716499 113.389282 
+" clip-path="url(#p4f816e18ba)" style="fill: none; stroke: #17648a; stroke-width: 2; stroke-linecap: square"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 8.64 233.03952 
+L 8.64 24.238125 
+" style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 8.64 233.03952 
+L 100.137241 233.03952 
+" style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_1">
+    <text style="font-size: 12px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="54.38862" y="18.238125" transform="rotate(-0 54.38862 18.238125)">Reflexión</text>
+   </g>
+   <g id="patch_6">
+    <path d="M 46.324819 44.997896 
+Q 50.869245 106.347652 55.265008 165.690446 
+" style="fill: none; stroke: #76549a; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 56.964056 161.553632 
+L 55.265008 165.690446 
+L 52.974985 161.849119 
+" style="fill: none; stroke: #76549a; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="PathCollection_1">
+    <defs>
+     <path id="m5b96b95fa8" d="M 0 3.082207 
+C 0.817411 3.082207 1.601453 2.757446 2.179449 2.179449 
+C 2.757446 1.601453 3.082207 0.817411 3.082207 0 
+C 3.082207 -0.817411 2.757446 -1.601453 2.179449 -2.179449 
+C 1.601453 -2.757446 0.817411 -3.082207 0 -3.082207 
+C -0.817411 -3.082207 -1.601453 -2.757446 -2.179449 -2.179449 
+C -2.757446 -1.601453 -3.082207 -0.817411 -3.082207 0 
+C -3.082207 0.817411 -2.757446 1.601453 -2.179449 2.179449 
+C -1.601453 2.757446 -0.817411 3.082207 0 3.082207 
+z
+" style="stroke: #28856c"/>
+    </defs>
+    <g clip-path="url(#p4f816e18ba)">
+     <use xlink:href="#m5b96b95fa8" x="22.716499" y="113.389282" style="fill: #28856c; stroke: #28856c"/>
+    </g>
+   </g>
+   <g id="PathCollection_2">
+    <defs>
+     <path id="mbe569fc868" d="M 0 3.082207 
+C 0.817411 3.082207 1.601453 2.757446 2.179449 2.179449 
+C 2.757446 1.601453 3.082207 0.817411 3.082207 0 
+C 3.082207 -0.817411 2.757446 -1.601453 2.179449 -2.179449 
+C 1.601453 -2.757446 0.817411 -3.082207 0 -3.082207 
+C -0.817411 -3.082207 -1.601453 -2.757446 -2.179449 -2.179449 
+C -2.757446 -1.601453 -3.082207 -0.817411 -3.082207 0 
+C -3.082207 0.817411 -2.757446 1.601453 -2.179449 2.179449 
+C -1.601453 2.757446 -0.817411 3.082207 0 3.082207 
+z
+" style="stroke: #b84c36"/>
+    </defs>
+    <g clip-path="url(#p4f816e18ba)">
+     <use xlink:href="#mbe569fc868" x="46.177329" y="43.00679" style="fill: #b84c36; stroke: #b84c36"/>
+    </g>
+   </g>
+   <g id="PathCollection_3">
+    <defs>
+     <path id="md8bd316d7f" d="M 0 3.082207 
+C 0.817411 3.082207 1.601453 2.757446 2.179449 2.179449 
+C 2.757446 1.601453 3.082207 0.817411 3.082207 0 
+C 3.082207 -0.817411 2.757446 -1.601453 2.179449 -2.179449 
+C 1.601453 -2.757446 0.817411 -3.082207 0 -3.082207 
+C -0.817411 -3.082207 -1.601453 -2.757446 -2.179449 -2.179449 
+C -2.757446 -1.601453 -3.082207 -0.817411 -3.082207 0 
+C -3.082207 0.817411 -2.757446 1.601453 -2.179449 2.179449 
+C -1.601453 2.757446 -0.817411 3.082207 0 3.082207 
+z
+" style="stroke: #8b98a4"/>
+    </defs>
+    <g clip-path="url(#p4f816e18ba)">
+     <use xlink:href="#md8bd316d7f" x="50.869496" y="106.351033" style="fill: #8b98a4; stroke: #8b98a4"/>
+    </g>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #28856c" x="27.716499" y="106.389282" transform="rotate(-0 27.716499 106.389282)">Mejor</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #b84c36" x="51.177329" y="36.00679" transform="rotate(-0 51.177329 36.00679)">Peor</text>
+   </g>
+  </g>
+  <g id="axes_2">
+   <g id="patch_7">
+    <path d="M 224.64 233.03952 
+L 316.137241 233.03952 
+L 316.137241 24.238125 
+L 224.64 24.238125 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_3"/>
+   <g id="matplotlib.axis_4"/>
+   <g id="patch_8">
+    <path d="M 238.716499 113.389282 
+L 295.022493 99.312784 
+L 276.253828 233.03952 
+z
+" clip-path="url(#p0beb7acbb5)" style="fill: #17648a; opacity: 0.1; stroke: #17648a; stroke-width: 1.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_3">
+    <path d="M 238.716499 113.389282 
+L 295.022493 99.312784 
+L 262.177329 43.00679 
+L 238.716499 113.389282 
+" clip-path="url(#p0beb7acbb5)" style="fill: none; stroke-dasharray: 4.81,2.08; stroke-dashoffset: 0; stroke: #8b98a4; stroke-width: 1.3"/>
+   </g>
+   <g id="line2d_4">
+    <path d="M 238.716499 113.389282 
+L 295.022493 99.312784 
+L 276.253828 233.03952 
+L 238.716499 113.389282 
+" clip-path="url(#p0beb7acbb5)" style="fill: none; stroke: #17648a; stroke-width: 2; stroke-linecap: square"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 224.64 233.03952 
+L 224.64 24.238125 
+" style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 224.64 233.03952 
+L 316.137241 233.03952 
+" style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 12px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="270.38862" y="18.238125" transform="rotate(-0 270.38862 18.238125)">Expansión</text>
+   </g>
+   <g id="patch_11">
+    <path d="M 262.32489 44.998863 
+Q 269.215502 138.022119 275.95745 229.038413 
+" style="fill: none; stroke: #76549a; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 277.656498 224.901598 
+L 275.95745 229.038413 
+L 273.667427 225.197085 
+" style="fill: none; stroke: #76549a; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="PathCollection_4">
+    <g clip-path="url(#p0beb7acbb5)">
+     <use xlink:href="#m5b96b95fa8" x="238.716499" y="113.389282" style="fill: #28856c; stroke: #28856c"/>
+    </g>
+   </g>
+   <g id="PathCollection_5">
+    <g clip-path="url(#p0beb7acbb5)">
+     <use xlink:href="#mbe569fc868" x="262.177329" y="43.00679" style="fill: #b84c36; stroke: #b84c36"/>
+    </g>
+   </g>
+   <g id="PathCollection_6">
+    <g clip-path="url(#p0beb7acbb5)">
+     <use xlink:href="#md8bd316d7f" x="266.869496" y="106.351033" style="fill: #8b98a4; stroke: #8b98a4"/>
+    </g>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #28856c" x="243.716499" y="106.389282" transform="rotate(-0 243.716499 106.389282)">Mejor</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #b84c36" x="267.177329" y="36.00679" transform="rotate(-0 267.177329 36.00679)">Peor</text>
+   </g>
+  </g>
+  <g id="axes_3">
+   <g id="patch_12">
+    <path d="M 440.64 233.03952 
+L 532.137241 233.03952 
+L 532.137241 24.238125 
+L 440.64 24.238125 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_5"/>
+   <g id="matplotlib.axis_6"/>
+   <g id="patch_13">
+    <path d="M 454.716499 113.389282 
+L 511.022493 99.312784 
+L 480.523413 74.678911 
+z
+" clip-path="url(#p1f6971f93a)" style="fill: #17648a; opacity: 0.1; stroke: #17648a; stroke-width: 1.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_5">
+    <path d="M 454.716499 113.389282 
+L 511.022493 99.312784 
+L 478.177329 43.00679 
+L 454.716499 113.389282 
+" clip-path="url(#p1f6971f93a)" style="fill: none; stroke-dasharray: 4.81,2.08; stroke-dashoffset: 0; stroke: #8b98a4; stroke-width: 1.3"/>
+   </g>
+   <g id="line2d_6">
+    <path d="M 454.716499 113.389282 
+L 511.022493 99.312784 
+L 480.523413 74.678911 
+L 454.716499 113.389282 
+" clip-path="url(#p1f6971f93a)" style="fill: none; stroke: #17648a; stroke-width: 2; stroke-linecap: square"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 440.64 233.03952 
+L 440.64 24.238125 
+" style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_15">
+    <path d="M 440.64 233.03952 
+L 532.137241 233.03952 
+" style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 12px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="486.38862" y="18.238125" transform="rotate(-0 486.38862 18.238125)">Contracción interior</text>
+   </g>
+   <g id="patch_16">
+    <path d="M 478.324819 44.997896 
+Q 479.350176 58.84022 480.22687 70.675582 
+" style="fill: none; stroke: #76549a; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 481.925918 66.538767 
+L 480.22687 70.675582 
+L 477.936847 66.834254 
+" style="fill: none; stroke: #76549a; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="PathCollection_7">
+    <g clip-path="url(#p1f6971f93a)">
+     <use xlink:href="#m5b96b95fa8" x="454.716499" y="113.389282" style="fill: #28856c; stroke: #28856c"/>
+    </g>
+   </g>
+   <g id="PathCollection_8">
+    <g clip-path="url(#p1f6971f93a)">
+     <use xlink:href="#mbe569fc868" x="478.177329" y="43.00679" style="fill: #b84c36; stroke: #b84c36"/>
+    </g>
+   </g>
+   <g id="PathCollection_9">
+    <g clip-path="url(#p1f6971f93a)">
+     <use xlink:href="#md8bd316d7f" x="482.869496" y="106.351033" style="fill: #8b98a4; stroke: #8b98a4"/>
+    </g>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #28856c" x="459.716499" y="106.389282" transform="rotate(-0 459.716499 106.389282)">Mejor</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #b84c36" x="483.177329" y="36.00679" transform="rotate(-0 483.177329 36.00679)">Peor</text>
+   </g>
+  </g>
+  <g id="axes_4">
+   <g id="patch_17">
+    <path d="M 656.64 233.03952 
+L 748.137241 233.03952 
+L 748.137241 24.238125 
+L 656.64 24.238125 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_7"/>
+   <g id="matplotlib.axis_8"/>
+   <g id="patch_18">
+    <path d="M 670.716499 113.389282 
+L 698.869496 106.351033 
+L 682.446914 78.198036 
+z
+" clip-path="url(#pc94e59839e)" style="fill: #17648a; opacity: 0.1; stroke: #17648a; stroke-width: 1.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_7">
+    <path d="M 670.716499 113.389282 
+L 727.022493 99.312784 
+L 694.177329 43.00679 
+L 670.716499 113.389282 
+" clip-path="url(#pc94e59839e)" style="fill: none; stroke-dasharray: 4.81,2.08; stroke-dashoffset: 0; stroke: #8b98a4; stroke-width: 1.3"/>
+   </g>
+   <g id="line2d_8">
+    <path d="M 670.716499 113.389282 
+L 698.869496 106.351033 
+L 682.446914 78.198036 
+L 670.716499 113.389282 
+" clip-path="url(#pc94e59839e)" style="fill: none; stroke: #17648a; stroke-width: 2; stroke-linecap: square"/>
+   </g>
+   <g id="patch_19">
+    <path d="M 656.64 233.03952 
+L 656.64 24.238125 
+" style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_20">
+    <path d="M 656.64 233.03952 
+L 748.137241 233.03952 
+" style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 12px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="702.38862" y="18.238125" transform="rotate(-0 702.38862 18.238125)">Reducción</text>
+   </g>
+   <g id="patch_21">
+    <path d="M 725.080788 99.79821 
+Q 712.946227 102.83185 702.764039 105.377397 
+" style="fill: none; stroke: #76549a; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 707.129681 106.34754 
+L 702.764039 105.377397 
+L 706.159538 102.46697 
+" style="fill: none; stroke: #76549a; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="patch_22">
+    <path d="M 693.545846 44.90124 
+Q 688.312737 60.600566 683.716025 74.390703 
+" style="fill: none; stroke: #76549a; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 686.878303 71.228425 
+L 683.716025 74.390703 
+L 683.08357 69.963514 
+" style="fill: none; stroke: #76549a; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="PathCollection_10">
+    <g clip-path="url(#pc94e59839e)">
+     <use xlink:href="#m5b96b95fa8" x="670.716499" y="113.389282" style="fill: #28856c; stroke: #28856c"/>
+    </g>
+   </g>
+   <g id="PathCollection_11">
+    <g clip-path="url(#pc94e59839e)">
+     <use xlink:href="#mbe569fc868" x="694.177329" y="43.00679" style="fill: #b84c36; stroke: #b84c36"/>
+    </g>
+   </g>
+   <g id="PathCollection_12">
+    <g clip-path="url(#pc94e59839e)">
+     <use xlink:href="#md8bd316d7f" x="698.869496" y="106.351033" style="fill: #8b98a4; stroke: #8b98a4"/>
+    </g>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #28856c" x="675.716499" y="106.389282" transform="rotate(-0 675.716499 106.389282)">Mejor</text>
+   </g>
+   <g id="text_12">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #b84c36" x="699.177329" y="36.00679" transform="rotate(-0 699.177329 36.00679)">Peor</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p4f816e18ba">
+   <rect x="8.64" y="24.238125" width="91.497241" height="208.801395"/>
+  </clipPath>
+  <clipPath id="p0beb7acbb5">
+   <rect x="224.64" y="24.238125" width="91.497241" height="208.801395"/>
+  </clipPath>
+  <clipPath id="p1f6971f93a">
+   <rect x="440.64" y="24.238125" width="91.497241" height="208.801395"/>
+  </clipPath>
+  <clipPath id="pc94e59839e">
+   <rect x="656.64" y="24.238125" width="91.497241" height="208.801395"/>
+  </clipPath>
+ </defs>
+</svg>

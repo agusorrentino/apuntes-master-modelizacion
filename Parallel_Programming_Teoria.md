@@ -169,33 +169,64 @@ HPC (*High Performance Computing*) se orienta a resolver cálculos exigentes, fr
 
 > **Conecta con:** [14.3 nodos, tasks y CPUs en SLURM](#143-tasks-cpus-y-nodos) · [6.1 threads de OpenMP](#61-modelo-forkjoin) · [7.1 procesos MPI](#71-message-passing-interface) · [9.3 threads GPU](#93-thread-warp-block-y-grid) · [↑ Índice](#índice)
 
-**Esquema visual — Recursos físicos frente a unidades lógicas (ejemplo).**
+**Definiciones (hardware).**
+
+| Concepto | Definición |
+|---|---|
+| Nodo | Ordenador del clúster, con procesadores y memoria principal propios. |
+| Socket | Conexión física de un procesador a la placa; por extensión, el procesador instalado en ella. |
+| Core | Unidad física de procesamiento capaz de ejecutar instrucciones. Contiene unidades de cálculo y control. |
+| Registro | Pequeña ubicación de almacenamiento dentro del procesador, utilizada directamente por las instrucciones. |
+| Hardware thread | Contexto de ejecución que el procesador puede mantener de forma independiente, con su propio estado arquitectónico (registros, contador de programa, etc.). |
+
+**Definiciones (software).**
+
+- **Proceso:** instancia de un programa en ejecución, con su propio espacio de direcciones y al menos un thread.
+- **Thread de software:** secuencia de instrucciones dentro de un proceso, con estado de ejecución propio (registros, contador de programa y pila). Comparte con los otros threads del proceso, entre otros recursos, el código y los datos del espacio de direcciones.
+
+El contador de programa identifica la próxima instrucción; la pila almacena, entre otras cosas, información de las llamadas a funciones. El sistema operativo asigna los threads de software a los recursos hardware disponibles. Si desaloja un thread, guarda su contexto para poder restaurarlo más tarde.
+
+**Core ≠ hardware thread ≠ software thread.** Ejemplo: un core con dos hardware threads mediante SMT (*simultaneous multithreading*):
 
 ```text
-Nodo
-└─ CPU / socket
-   ├─ Core 0 ── hardware thread 0, hardware thread 1
-   └─ Core 1 ── hardware thread 0, hardware thread 1
-
-Proceso P:     T0  T1  T2  T3     ← threads del programa
-                │   │   │   │
-            planificador / recursos hardware
-No hay una equivalencia universal 1 thread de software = 1 core.
+                 CORE FÍSICO
+        ┌─────────────────────────────┐
+        │ Contexto H0    Contexto H1  │
+        │ [PC0, regs0]   [PC1, regs1] │ ← estado independiente
+        │       │              │      │
+        │       └──────┬───────┘      │
+        │              ▼              │
+        │ Unidades de cálculo/control│ ← recursos en parte compartidos
+        └─────────────────────────────┘
+             ↑                   ↑
+        Thread de software A    Thread B
 ```
 
+Por tanto, **sí: cada thread tiene su propio estado de registros**. Eso no implica que tenga un core completo ni un banco de registros físico exclusivamente suyo. Dos hardware threads del mismo core pueden compartir unidades de cálculo. Un tercer thread de software puede esperar su turno y reutilizar esos recursos posteriormente.
 
-Un nodo es un ordenador del clúster. Puede contener uno o varios sockets (procesadores físicos), cada uno con varios cores. Un core puede ofrecer más de un thread hardware. Los threads de software son unidades de ejecución del programa, mientras que los cores son recursos físicos. Un proceso tiene su propio espacio de direcciones; sus threads comparten parte de ese espacio.
+**Definición — Caché (*cache*).** Memoria pequeña y rápida que mantiene automáticamente copias de datos o instrucciones de niveles de memoria más lentos. Si el dato solicitado está en ella, hay un *cache hit*; si no, un *cache miss* y se busca en otro nivel. L1, L2 y L3 designan niveles de caché, generalmente de capacidad creciente y acceso más lento. La distribución exacta depende del procesador.
+
+**Jerarquía física — Ejemplo de dos nodos, dos sockets por nodo, dos cores por socket y dos hardware threads por core.**
 
 ```text
-Clúster
-├── Nodo 0 ── socket ── cores ── threads hardware
-│            └── memoria del nodo
-├── Nodo 1 ── socket ── cores ── threads hardware
-│            └── memoria del nodo
-└── Red de interconexión entre nodos
+ CLÚSTER
+ ┌──────────────────────────────────────────────────────────────┐
+ │ NODO 0                              NODO 1                   │
+ │ ┌────────────────────────────┐      ┌──────────────────────┐ │
+ │ │ CPU 0 (socket 0)           │      │ CPU 0 (socket 0)     │ │
+ │ │ ├─ Core 0 → H0, H1         │      │ ├─ Core 0 → H0, H1   │ │
+ │ │ └─ Core 1 → H0, H1         │      │ └─ Core 1 → H0, H1   │ │
+ │ │ CPU 1 (socket 1)           │      │ CPU 1 (socket 1)     │ │
+ │ │ ├─ Core 0 → H0, H1         │      │ ├─ Core 0 → H0, H1   │ │
+ │ │ └─ Core 1 → H0, H1         │      │ └─ Core 1 → H0, H1   │ │
+ │ │            ↕               │      │            ↕         │ │
+ │ │ RAM del nodo 0             │      │ RAM del nodo 1       │ │
+ │ └────────────┬───────────────┘      └────────────┬─────────┘ │
+ │              └──── red de interconexión ─────────┘           │
+ └──────────────────────────────────────────────────────────────┘
 ```
 
-La jerarquía importa porque la velocidad, capacidad y coste de acceso a memoria no son uniformes en todos los niveles.
+Número de cores físicos: $2\cdot2\cdot2=8$. Número de hardware threads: $8\cdot2=16$. El número de threads de software puede ser mayor, menor o igual a 16. La memoria de cada nodo puede estar físicamente distribuida entre sockets (véase [NUMA](#13-modelos-de-memoria)).
 
 ### 1.3. Modelos de memoria
 
@@ -1469,132 +1500,736 @@ La visualización clásica obliga a relacionar gráficas de bajo nivel con causa
 
 [↑ Índice](#índice) · [9.1 CPU vs GPU](#91-cpu-vs-gpu) · [9.2 Host y device](#92-host-y-device) · [9.3 Thread, warp, block y grid](#93-thread-warp-block-y-grid) · [9.4 Jerarquía de memoria de GPU](#94-jerarquía-de-memoria-de-gpu)
 
-
-*Fuentes: `07gpu/GPU-OpenACC.pdf`, pp. 3–40; `07gpu/CUDA.pdf`, pp. 2–8, 17–20.*
+*Fuentes: `07gpu/GPU-OpenACC.pdf`, pp. 4–5, 14–36, 40, 54–59; `07gpu/CUDA.pdf`, pp. 2–19. Las formalizaciones y ejemplos numéricos son elaboraciones didácticas.*
 
 ### 9.1. CPU vs GPU
 
-> **Conecta con:** [1.1 paralelismo y localidad](#11-motivación) · [1.2 core y thread](#12-recursos-físicos-y-unidades-de-ejecución) · [3.3 overhead](#33-fracción-secuencial-y-overhead) · [9.3 paralelismo lógico GPU](#93-thread-warp-block-y-grid) · [↑ Índice](#índice)
+> **Conecta con:** [1.2 core, thread, registro y caché](#12-recursos-físicos-y-unidades-de-ejecución) · [3.1 rendimiento](#31-de-qué-depende-el-rendimiento) · [4.2 latencia y ancho de banda](#42-granularidad-balance-y-comunicación) · [5.1 dependencias](#51-dependencias-dentro-y-entre-iteraciones) · [↑ Índice](#índice)
 
-**Esquema visual — Esquema conceptual: CPU orientada a latencia, GPU a throughput.**
+**Definiciones.**
+
+- **CPU** (*Central Processing Unit*): procesador de propósito general.
+- **GPU** (*Graphics Processing Unit*): procesador diseñado para realizar gran cantidad de operaciones en paralelo.
+- **Unidad de control (U):** hardware que organiza la ejecución de instrucciones.
+- **Unidad de cálculo (C):** hardware que realiza operaciones aritméticas o lógicas.
+- **Caché (L1, L2, L3):** memoria rápida que almacena automáticamente copias de datos o instrucciones de otros niveles de memoria (véase [1.2](#12-recursos-físicos-y-unidades-de-ejecución)).
+- **DRAM** (*Dynamic Random Access Memory*): tecnología de memoria de gran capacidad que requiere refresco periódico. Se utiliza en la memoria principal de la CPU (RAM) y en la memoria de una GPU discreta (VRAM).
 
 ```text
-CPU                              GPU
-┌─────────┬─────────┐             ┌────────────────────────┐
-│ control │ control │             │ · · · · · · · · · · · │
-│ cálculo │ cálculo │             │ · · · · · · · · · · · │
-├─────────┴─────────┤             │ · · · · · · · · · · · │
-│    caché amplia  │             ├────────────────────────┤
-└───────────────────┘             │ recursos de memoria    │
-                                  └────────────────────────┘
-Representación cualitativa: no es un recuento de cores. RED: MEJORAR ESTE DIBUJO, HACERLO MAS SIMILAR A LAS SLIDS. 
+             CPU                                  GPU
+  ┌──────────────────────────┐     ┌─────────────────────────────────┐
+  │ Core 0       Core 1      │     │ U │ C C C C C C C C C C C C C │
+  │ ┌────┬────┐  ┌────┬────┐ │     │ L1│ C C C C C C C C C C C C C │
+  │ │ U  │ C  │  │ U  │ C  │ │     ├───┼─────────────────────────────┤
+  │ ├────┴────┤  ├────┴────┤ │     │ U │ C C C C C C C C C C C C C │
+  │ │   L1    │  │   L1    │ │     │ L1│ C C C C C C C C C C C C C │
+  │ └─────────┘  └─────────┘ │     ├───┼─────────────────────────────┤
+  │ Core 2       Core 3      │     │ U │ C C C C C C C C C C C C C │
+  │ ┌────┬────┐  ┌────┬────┐ │     │ L1│ C C C C C C C C C C C C C │
+  │ │ U  │ C  │  │ U  │ C  │ │     ├───┼─────────────────────────────┤
+  │ ├────┴────┤  ├────┴────┤ │     │ U │ C C C C C C C C C C C C C │
+  │ │   L1    │  │   L1    │ │     │ L1│ C C C C C C C C C C C C C │
+  │ └─────────┘  └─────────┘ │     ├───┴─────────────────────────────┤
+  │       Cachés L2          │     │             Caché L2            │
+  │       Caché L3           │     └────────────────┬────────────────┘
+  └─────────────┬────────────┘                      ↕
+                ↕                    ┌──────────────────────────────┐
+  ┌──────────────────────────┐       │       DRAM GPU (VRAM)        │
+  │      DRAM CPU (RAM)      │       └──────────────────────────────┘
+  └──────────────────────────┘
 ```
 
+Esquema cualitativo: no representa cantidades, áreas ni una arquitectura comercial concreta. La CPU dedica una mayor proporción de recursos a control y cachés; la GPU, a cálculo paralelo.
 
-Una CPU tiene relativamente pocos cores complejos, control sofisticado y cachés grandes; está orientada a baja [latencia](#42-granularidad-balance-y-comunicación) y trabajo general. Una GPU dispone de numerosos recursos de cálculo relativamente simples y está orientada a throughput RED: YA DEFINISTE ESTO? y paralelismo masivo. La CPU es adecuada para código secuencial/control; la GPU para numerosas operaciones similares independientes. RED A QUE SE REFIERE CON INDEPENDINETE?
+**Definiciones — Métricas.** Sean $t_0$ y $t_1$ los instantes de inicio y finalización de una operación; $N$ el número de operaciones completadas en un intervalo de duración $T>0$ y $D$ la cantidad de bytes transferidos en un tiempo $T_{\rm transf}>0$.
 
-No toda aplicación acelera por pasarla a GPU: se necesita suficiente paralelismo, transferir datos, minimizar sincronización y aprovechar la arquitectura de memoria. Una operación pequeña puede no compensar el coste de lanzamiento y transferencias.
+| Magnitud | Definición | Unidad |
+|---|---|---|
+| Latencia $L$ | $L=t_1-t_0$ | s |
+| Throughput $Q$ | $Q=N/T$ | operaciones/s |
+| Ancho de banda efectivo $B$ | $B=D/T_{\rm transf}$ | bytes/s |
+
+El ancho de banda máximo es la capacidad límite de transferencia del sistema. Para una transferencia de $D$ bytes, un modelo aproximado del coste es $T_{\rm transf}\approx\alpha+D/B$, donde $\alpha$ es el coste fijo de inicio y $B$ la tasa de transferencia del modelo (véase [4.2](#42-granularidad-balance-y-comunicación)).
+
+**Ejemplo:** ocho operaciones independientes; tiempos hipotéticos.
+
+```text
+CPU: 2 operaciones simultáneas, cada una tarda 1 ms
+ t (ms)  0       1       2       3       4
+         | A B   | C D   | E F   | G H   |
+
+GPU: 8 operaciones simultáneas, cada una tarda 2 ms
+ t (ms)  0               2
+         | A B C D E F G H |
+```
+
+| | CPU | GPU |
+|---|---:|---:|
+| Latencia individual | 1 ms | 2 ms |
+| Tiempo total | 4 ms | 2 ms |
+| Throughput | 2 op/ms | 4 op/ms |
+
+La GPU puede tener mayor throughput aunque la latencia individual sea mayor.
+
+**Definición — Independencia de operaciones.** Sean $R_i$ y $W_i$ los conjuntos de direcciones de memoria leídas y escritas por la operación $i$. Una condición suficiente para ejecutar las operaciones en cualquier orden o simultáneamente (sin otros efectos compartidos) es que, para todo $i\ne j$,
+
+$$W_i\cap R_j=\varnothing,\qquad W_i\cap W_j=\varnothing.$$
+
+Los conjuntos de lectura sí pueden intersectarse. Véase [5.1 RAW, WAR y WAW](#51-dependencias-dentro-y-entre-iteraciones).
+
+**Ejemplo:** $a,b\in\mathbb R^n$, $c_i=a_i+b_i$ para $i=0,\ldots,n-1$, con tres arrays distintos.
+
+```text
+ a:       [ 2 ][ 3 ][ 1 ][ 4 ]
+            +    +    +    +
+ b:       [ 5 ][ 1 ][ 6 ][ 2 ]
+            ↓    ↓    ↓    ↓
+ thread:   T0   T1   T2   T3
+            ↓    ↓    ↓    ↓
+ c:       [ 7 ][ 4 ][ 7 ][ 6 ]
+```
+
+Cada operación escribe una posición distinta de $c$. Contraejemplo: $a_i=a_{i-1}+1$ para $i\ge1$; la operación $i$ depende de la anterior. No se puede paralelizar directamente sin reformularla.
+
+```text
+Suma de vectores:  T0     T1     T2     T3    (independientes)
+Recurrencia:       a0 ──→ a1 ──→ a2 ──→ a3    (dependientes)
+```
+
+**Criterio de aceleración:** en una ejecución sin solapamiento, la GPU compensa si
+
+$$T_{\rm GPU,total}=T_{\rm H\to D}+T_{\rm cálculo}+T_{\rm D\to H}+T_{\rm overhead}<T_{\rm CPU}.$$
 
 ### 9.2. Host y device
 
-> **Conecta con:** [1.3 computación heterogénea](#13-modelos-de-memoria) · [2.3 direcciones de memoria](#23-punteros-y-paso-de-parámetros) · [10.3 regiones de datos](#103-gestión-de-datos) · [11.3 cudaMemcpy](#113-reserva-y-transferencia-de-memoria) · [↑ Índice](#índice)
+> **Conecta con:** [1.2 core, thread y registros](#12-recursos-físicos-y-unidades-de-ejecución) · [1.3 computación heterogénea](#13-modelos-de-memoria) · [2.3 punteros](#23-punteros-y-paso-de-parámetros) · [10.1 primer programa OpenACC](#101-modelo-de-programación) · [10.3 gestión de datos](#103-gestión-de-datos) · [11.2 índices CUDA](#112-identificar-el-trabajo-de-cada-thread) · [11.3 reserva y copia](#113-reserva-y-transferencia-de-memoria) · [↑ Índice](#índice)
 
-**Esquema visual — Una ejecución con transferencias frente a datos residentes.**
+#### 9.2.1. Un programa, dos procesadores
 
-```text
-CPU RAM → GPU DRAM → kernel 1 → CPU RAM → GPU DRAM → kernel 2 → CPU
-                         ↑ copias intermedias evitables ↑
+- **Host:** CPU y su memoria principal (RAM).
+- **Device:** GPU y su memoria propia (VRAM, en una GPU discreta).
+- **Acelerador:** procesador adicional que se utiliza para ejecutar ciertos cálculos más eficientemente que en la CPU. Aquí, la GPU.
+- **Computación heterogénea:** utilización de procesadores de distinta naturaleza en un mismo programa.
 
-CPU RAM → GPU DRAM → kernel 1 → kernel 2 → CPU RAM
-                    └─ datos permanecen en device ─┘
-
-NO SE ENTIENDE ESTE DIBUJO, HACERLO MEJOR
-```
-
-
-El host es la CPU y su memoria; el device, la GPU y su memoria. En una aplicación heterogénea (QUE QUIERES DECIR CON HETEROGEENERA), el host inicializa datos y coordina operaciones, y el device ejecuta regiones paralelas llamadas kernels (MMM POCO CLARO A QUE TE REFIERES CON KERNEL...).
+Un programa comienza ejecutando `main()` en la CPU. Podemos elegir una parte del cálculo y ordenar que se ejecute en la GPU. A esa operación de delegar el cálculo se la llama **offloading**.
 
 ```text
-HOST (CPU + RAM)                 DEVICE (GPU + memoria)
- inicialización
-       ├──────── datos ───────────────→ memoria GPU
-       ├──────── lanzar kernel ───────→ miles de threads
-       │                                cálculo
-       ←──────── resultado ────────────┤
- continuar código de CPU
+           PROGRAMA
+              │
+ HOST     main()                  DEVICE
+ CPU      inicializar a, b        GPU
+ RAM      reservar/copiar ─────→  VRAM: a, b, c
+          ordenar cálculo ─────→  calcular c = a+b
+          esperar y copiar ←────  resultado c
+          printf(c)
 ```
 
-La estrategia básica es reservar/transferir datos de entrada, ejecutar cálculo, recuperar resultados y liberar memoria. RED: POCO CLARA LA ESTRATEGIA BASICA. Si hay muchos pasos de cálculo sobre los mismos datos, se procura mantenerlos en el device para evitar transferencias repetidas. CÓMO? METE ALGUN EJEMPLO DE LOS QUE HABIA EN LAS SLIDES.
+#### 9.2.2. Qué significa reservar y copiar memoria
+
+Sean `float a[4] = {2,3,1,4}` y `float c[4]` dos arrays declarados en `main()`. Inicialmente ambos están en la RAM de la CPU. Suponiendo `sizeof(float) = 4`, cada uno ocupa 16 bytes.
+
+**Reservar:** conseguir un espacio de memoria de un tamaño determinado. Reservar no significa escribir valores iniciales. Es el mismo concepto que [malloc en C](#24-arrays-matrices-y-strings), aplicado aquí a la memoria de GPU.
+
+**Copiar:** leer los bytes de una región de memoria y escribirlos en otra región. El original no desaparece.
+
+```text
+              RAM (CPU)                  VRAM (GPU)
+              a = [2,3,1,4]              sin reserva
+              c = [?,?,?,?]
+
+  RESERVAR                               a_D = [?,?,?,?]  16 bytes
+                                         c_D = [?,?,?,?]  16 bytes
+
+  COPIAR      a = [2,3,1,4] ──────────→  a_D = [2,3,1,4]
+              c = [?,?,?,?]              c_D = [?,?,?,?]
+
+  CALCULAR                               c_D = 2*a_D
+                                         c_D = [4,6,2,8]
+
+  COPIAR      c = [4,6,2,8] ←──────────  c_D = [4,6,2,8]
+
+  LIBERAR     a y c siguen en RAM        se devuelven las dos reservas
+                                         a la memoria disponible de GPU
+```
+
+`?` significa valor no inicializado. Los nombres $a_H,a_D$ distinguen la copia de host y la de device; son dos regiones físicas distintas. Cambiar una no cambia automáticamente la otra. La reserva y la copia se explicitan mediante funciones en CUDA; OpenACC puede generarlas a partir de directivas.
+
+#### 9.2.3. CUDA: qué son un kernel y un thread
+
+Queremos sumar $a,b\in\mathbb R^4$: $c_i=a_i+b_i$ para $i\in\{0,1,2,3\}$.
+
+En C secuencial escribiríamos:
+
+```c
+for (int i = 0; i < 4; i++) c[i] = a[i] + b[i];
+```
+
+En CUDA vamos a escribir una función que calcula **una sola componente**, sin `for`. CUDA amplía C++ con sintaxis específica de GPU. Guardamos el código en un archivo `.cu`, no en un `.c` ordinario.
+
+```cuda
+// Fragmento de suma.cu: fuera de main()
+__global__ void sumar(const float *a, const float *b, float *c) {
+    int i = threadIdx.x;
+    float x = a[i];
+    float y = b[i];
+    c[i] = x + y;
+}
+```
+
+**Kernel:** función que podemos lanzar para que varios threads de GPU ejecuten su código. `__global__` identifica esa función en CUDA. Definirla no ejecuta nada.
+
+**Lanzamiento:** dentro de `main()`, que está ejecutándose en la CPU, escribimos la siguiente orden (los punteros `d_a`, `d_b`, `d_c` apuntan a reservas en la GPU):
+
+```cuda
+sumar<<<1, 4>>>(d_a, d_b, d_c);
+```
+
+`<<<1,4>>>` significa: lanzar 1 grupo de threads (*block*) con 4 threads. La GPU asigna a cada uno un índice distinto dentro del grupo: `threadIdx.x` vale 0, 1, 2 o 3 según quién ejecute la función.
+
+**Thread GPU:** cada una de esas ejecuciones individuales del código del kernel. No son cuatro funciones escritas por nosotros: son cuatro ejecuciones de la misma función, cada una con sus propias variables privadas.
+
+```text
+       CPU: sumar<<<1,4>>>(d_a,d_b,d_c)
+                           │
+             ┌─────────────┼─────────────┐
+             │             │             │
+ GPU:       T0            T1            T2            T3
+           i=0           i=1           i=2           i=3
+           x=2           x=3           x=1           x=4
+           y=5           y=1           y=6           y=2
+             ↓             ↓             ↓             ↓
+           c[0]=7        c[1]=4        c[2]=7        c[3]=6
+
+ VRAM:    a = [2,3,1,4]     b = [5,1,6,2]
+          c = [7,4,7,6]  ← los cuatro threads escriben aquí
+```
+
+| Concepto | Qué es en este ejemplo |
+|---|---|
+| Instrucciones | Leer `a[i]`, leer `b[i]`, sumar y escribir `c[i]` (el compilador las traduce a instrucciones de máquina). |
+| Índice | Número de identificación dentro del block: `threadIdx.x`. Permite elegir la componente. |
+| Estado del thread | Valores privados de `i`, `x`, `y` y su posición en el flujo de instrucciones. Por ejemplo, T1 tiene `i=1`, `x=3`, `y=1`. |
+| Instancia de ejecución | T1 ejecutando las instrucciones anteriores con sus propios valores; T2 ejecuta el mismo código con otros valores. |
+
+El código es común a todos los threads, pero `i`, `x`, `y` son privados de cada uno. El compilador puede guardarlos en registros, optimizarlos o eliminarlos. Los arrays de entrada y salida están en memoria accesible por los cuatro threads. No hay cuatro copias del vector ni cuatro procesos MPI. Tampoco estamos solicitando cuatro cores físicos dedicados.
+#### 9.2.4. ¿Y si el vector tiene más de cuatro elementos?
+
+Sean $n$ el número de elementos del vector, $G$ el número de blocks y $B$ el número de threads por block. El número total de threads lanzados es
+
+$$p=G\cdot B.$$
+
+**No es necesario que $p\geq n$.** Depende de cómo programemos el kernel. Podemos distinguir dos estrategias.
+
+##### Estrategia A — Un elemento por thread
+
+Cada thread calcula, como máximo, un elemento del vector.
+
+Para $n=10$, podemos lanzar 3 blocks de 4 threads ($p=12$).
+
+```cuda
+__global__ void sumar(int n, const float *a,
+                      const float *b, float *c) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+
+    if (i < n)
+        c[i] = a[i] + b[i];
+}
+
+// Dentro de main():
+sumar<<<3,4>>>(10, d_a, d_b, d_c);
+```
+
+| Variable CUDA | Significado | Valor para T2 del block 1 |
+|---|---|---:|
+| `blockIdx.x` | Índice del block | 1 |
+| `blockDim.x` | Número de threads por block | 4 |
+| `threadIdx.x` | Índice del thread dentro del block | 2 |
+| `gridDim.x` | Número de blocks del grid | 3 |
+| `i` | Índice global del thread | 6 |
+
+El índice global se obtiene mediante
+
+$$i=bB+t,$$
+
+donde $b$ es el índice del block y $t$ el índice local del thread.
+
+```text
+                  sumar<<<3,4>>>(10,...)
+                            │
+       Block 0          Block 1          Block 2
+
+local:  0  1  2  3      0  1  2  3      0  1  2  3
+global: 0  1  2  3      4  5  6  7      8  9 10 11
+        ↓  ↓  ↓  ↓      ↓  ↓  ↓  ↓      ↓  ↓  ×  ×
+    c: [0][1][2][3]    [4][5][6][7]    [8][9]
+```
+
+Los threads de índices globales 10 y 11 no realizan ninguna suma, ya que `i < n` es falso.
+
+En esta estrategia sí necesitamos que
+
+$$p\geq n.$$
+
+Para garantizarlo, dado $B$, podemos elegir
+
+$$G=\left\lceil\frac{n}{B}\right\rceil.$$
+
+Si lanzáramos únicamente cuatro threads con este kernel, sólo calcularíamos los primeros cuatro elementos.
+
+##### Estrategia B — Varios elementos por thread (grid-stride loop)
+
+También podemos lanzar menos threads que elementos y hacer que cada thread calcule varios elementos mediante un bucle `for`.
+
+Por ejemplo, para $n=10$, lanzamos un único block de cuatro threads ($p=4$).
+
+```cuda
+__global__ void sumar(int n, const float *a,
+                      const float *b, float *c) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    int p = gridDim.x * blockDim.x;
+
+    for (int j = i; j < n; j += p)
+        c[j] = a[j] + b[j];
+}
+
+// Dentro de main():
+sumar<<<1,4>>>(10, d_a, d_b, d_c);
+```
+
+Cada thread comienza en su propio índice global y avanza de $p$ en $p$ posiciones.
+
+```text
+                         Iteraciones del for
+                       1ª        2ª        3ª
+
+Thread 0 (i=0) ────→ c[0] ───→ c[4] ───→ c[8]
+Thread 1 (i=1) ────→ c[1] ───→ c[5] ───→ c[9]
+Thread 2 (i=2) ────→ c[2] ───→ c[6]
+Thread 3 (i=3) ────→ c[3] ───→ c[7]
+```
+
+Cada fila representa un thread que ejecuta secuencialmente su propio `for`. Las cuatro filas pueden ejecutarse en paralelo.
+
+Formalmente, al thread de índice global $i$ le corresponde el conjunto de índices
+
+$$I_i=\{i+kp:k\in\mathbb N_0,\ i+kp<n\}.$$
+
+Estos conjuntos constituyen una partición de los índices del vector:
+
+$$\bigcup_{i=0}^{p-1}I_i=\{0,\ldots,n-1\},$$
+
+$$I_i\cap I_j=\varnothing\qquad\forall i\neq j.$$
+
+Por tanto, todos los elementos se calculan exactamente una vez.
+
+##### Comparación de las estrategias
+
+| | Estrategia A | Estrategia B |
+|---|---|---|
+| Nombre | Un elemento por thread | Grid-stride loop |
+| Elementos del vector | 10 | 10 |
+| Blocks lanzados | 3 | 1 |
+| Threads por block | 4 | 4 |
+| Threads totales | 12 | 4 |
+| Elementos calculados por thread | 0 o 1 | 2 o 3 |
+| Bucle dentro del kernel | No | Sí |
+| Requiere $p\geq n$ | Sí | No |
+
+##### Relación con OpenMP y OpenACC
+
+Consideremos el mismo cálculo en los tres modelos:
+
+**OpenMP:**
+
+```c
+#pragma omp parallel for num_threads(4)
+for (int i = 0; i < 10; i++)
+    c[i] = a[i] + b[i];
+```
+
+**OpenACC:**
+
+```c
+#pragma acc parallel loop
+for (int i = 0; i < 10; i++)
+    c[i] = a[i] + b[i];
+```
+
+**CUDA:**
+
+```cuda
+sumar<<<1,4>>>(10, d_a, d_b, d_c);
+```
+
+En OpenMP y OpenACC, el compilador y el runtime se encargan del reparto de las iteraciones entre las unidades de ejecución. En CUDA, debemos programar explícitamente dicho reparto dentro del kernel.
+
+**Importante:** tampoco debemos confundir el número de threads lanzados con el número de unidades físicas de cálculo de la GPU. Es posible lanzar más threads de los que el hardware puede ejecutar simultáneamente, como veremos en [9.3](#93-thread-warp-block-y-grid).
+
+**Programa completo `suma.cu`**, ahora con el kernel general y $n=4$:
+
+```cuda
+#include <stdio.h>
+#include <cuda_runtime.h>
+
+__global__ void sumar(int n, const float *a, const float *b, float *c) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) c[i] = a[i] + b[i];
+}
+
+int main(void) {
+    int n = 4;
+    float a[4] = {2,3,1,4}, b[4] = {5,1,6,2}, c[4];
+    float *d_a, *d_b, *d_c;
+    size_t bytes = n * sizeof(float);
+
+    // CPU: solicitar tres reservas en VRAM
+    cudaMalloc((void**)&d_a, bytes);
+    cudaMalloc((void**)&d_b, bytes);
+    cudaMalloc((void**)&d_c, bytes);
+
+    // CPU: copiar los valores de a y b desde RAM a VRAM
+    cudaMemcpy(d_a, a, bytes, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_b, b, bytes, cudaMemcpyHostToDevice);
+
+    // CPU: ordenar a la GPU que ejecute el kernel
+    int B = 4, G = (n+B-1)/B;
+    sumar<<<G,B>>>(n, d_a, d_b, d_c);
+
+    // CPU: esperar al resultado mediante la copia de VRAM a RAM
+    cudaMemcpy(c, d_c, bytes, cudaMemcpyDeviceToHost);
+    for (int i=0; i<n; i++) printf("%g ", c[i]);
+    printf("\n");
+
+    cudaFree(d_a); cudaFree(d_b); cudaFree(d_c);
+    return 0;
+}
+```
+
+Desde Bash, en un ordenador con CUDA Toolkit, driver y GPU NVIDIA compatible:
+
+```bash
+nvcc suma.cu -o suma_cuda
+./suma_cuda
+```
+
+Resultado esperado: `7 4 7 6`. El lanzamiento CUDA normalmente devuelve el control a la CPU antes de terminar el kernel; aquí la copia bloqueante del resultado espera lo necesario antes de `printf`. Por claridad se omiten comprobaciones de errores CUDA; se amplían los conceptos en [11.1](#111-modelo), [11.2](#112-identificar-el-trabajo-de-cada-thread) y [11.3](#113-reserva-y-transferencia-de-memoria).
+
+#### 9.2.5. OpenACC: el mismo problema sin escribir el kernel
+
+Guardamos este otro programa como `suma.c`. Es C ordinario con una directiva `#pragma acc`:
+
+```c
+#include <stdio.h>
+int main(void) {
+    int n = 4;
+    float a[4] = {2,3,1,4}, b[4] = {5,1,6,2}, c[4];
+
+    #pragma acc parallel loop copyin(a[0:n], b[0:n]) copyout(c[0:n])
+    for (int i=0; i<n; i++) c[i] = a[i] + b[i];
+
+    for (int i=0; i<n; i++) printf("%g ", c[i]);
+    printf("\n");
+    return 0;
+}
+```
+
+En Bash, con NVIDIA HPC SDK y GPU compatible:
+
+```bash
+nvc -acc=gpu -Minfo=all suma.c -o suma_acc
+./suma_acc
+```
+
+Resultado esperado: `7 4 7 6`. `nvc` es el compilador de C utilizado aquí. `-acc=gpu` activa OpenACC para GPU. Si no tenemos GPU NVIDIA, podemos practicar en CPU con GCC (véase [10.1](#101-modelo-de-programación)).
+
+```text
+ CUDA (.cu)                         OpenACC (.c)
+ escribo __global__ sumar           escribo for + #pragma acc
+ escribo sumar<<<G,B>>>(...)        el compilador genera código GPU
+ escribo cudaMalloc/cudaMemcpy      el compilador/runtime gestiona copias
+             │                                  │
+             └────────── GPU: kernel ────────────┘
+```
+
+Al ejecutar `./suma_acc`, `main()` comienza en CPU. Al llegar al primer `for`, el código generado por el compilador envía el cálculo a GPU y reparte las iteraciones entre threads. Al terminar recupera `c` en RAM. El segundo `for`, sin directiva, imprime desde CPU. No es obligatorio que las cuatro iteraciones correspondan exactamente a cuatro threads. En [10.2](#102-compute-constructs-parallel-y-kernels) veremos cómo controlar el reparto.
+
+#### 9.2.6. Dos bucles OpenACC: seguir el código línea por línea
+
+Problema: calcular $c=a+b$ y después $c\leftarrow 2c$. La CPU sólo necesita el resultado final.
+
+```c
+#include <stdio.h>
+int main(void) {
+    int n = 4;
+    float a[4] = {2,3,1,4}, b[4] = {5,1,6,2}, c[4]; // (1)
+
+    #pragma acc data copyin(a[0:n], b[0:n]) copyout(c[0:n]) // (2)
+    {                                                     // (3)
+        #pragma acc parallel loop                         // (4)
+        for (int i=0; i<n; i++) c[i] = a[i] + b[i];
+
+        #pragma acc parallel loop                         // (5)
+        for (int i=0; i<n; i++) c[i] *= 2.0f;
+    }                                                     // (6)
+    printf("%g %g %g %g\n", c[0], c[1], c[2], c[3]);       // (7)
+    return 0;
+}
+```
+
+Guardar como `dos_bucles.c`; compilar con `nvc -acc=gpu dos_bucles.c -o dos_bucles` y ejecutar `./dos_bucles` en el entorno GPU.
+
+**(1) Declaraciones.** La CPU crea `a`, `b` y `c` en RAM. Todavía no ha reservado los arrays en VRAM.
+
+**(2–3) Llegamos a la directiva `data` y a la llave `{`.** Una *región de datos* es el bloque de código comprendido entre esas llaves. Entrar significa que el flujo de ejecución de `main()` alcanza el comienzo de ese bloque; no significa que todo el programa se traslade a GPU.
+
+- `a[0:n]` significa los $n$ elementos empezando en `a[0]`; para $n=4$, son `a[0]` a `a[3]`.
+- `copyin(a[0:n],b[0:n])`: reservar 16 bytes para `a` y 16 para `b` en VRAM, y copiar los valores de RAM a VRAM.
+- `copyout(c[0:n])`: reservar 16 bytes para `c` en VRAM **sin** copiar su contenido inicial desde RAM. Los valores se copiarán de VRAM a RAM al finalizar el bloque.
+
+```text
+  RAM (CPU)                              VRAM (GPU)
+  a_H=[2,3,1,4] ──── 16 bytes ─────────→ a_D=[2,3,1,4]
+  b_H=[5,1,6,2] ──── 16 bytes ─────────→ b_D=[5,1,6,2]
+  c_H=[?,?,?,?]     no hay copia         c_D=[?,?,?,?] ← reserva 16 bytes
+```
+
+El código sigue escribiendo `a`, `b`, `c`, pero el código GPU utiliza las copias de GPU. La biblioteca de OpenACC mantiene esa asociación automáticamente. **`data` no ejecuta el cálculo:** prepara la memoria y establece cuándo se devolverán los resultados.
+
+**(4) Primer `parallel loop`.** El host lanza un kernel que lee `a_D` y `b_D` y escribe `c_D`. Las cuatro iteraciones son independientes. En el dibujo, cada flecha representa una iteración, no necesariamente un thread distinto.
+
+```text
+  VRAM       i=0   i=1   i=2   i=3
+  a_D          2     3     1     4
+               +     +     +     +
+  b_D          5     1     6     2
+               ↓     ↓     ↓     ↓
+  c_D          7     4     7     6
+
+  RAM: c_H sigue [?,?,?,?] (no se ha copiado la salida).
+```
+
+**(5) Segundo `parallel loop`.** El primero ya terminó (no usamos `async`). Lanzamos otro kernel que utiliza el mismo `c_D`, sin volver a reservarlo ni copiarlo desde RAM. Multiplica cada componente por dos.
+
+```text
+  VRAM: c_D = [ 7,  4,  7,  6]
+                ×2  ×2  ×2  ×2
+                ↓   ↓   ↓   ↓
+        c_D = [14,  8, 14, 12]
+  RAM:  c_H = [ ?,  ?,  ?,  ?]
+```
+
+**(6) Llegamos a la llave `}`.** Salir de la región `data` significa que la CPU ha llegado al final del bloque. Aquí se ejecuta la parte pendiente de `copyout`: se leen los 16 bytes de `c_D` en VRAM y se escriben en `c_H` en RAM. Después se liberan las tres reservas de VRAM (en este ejemplo no existían reservas exteriores). `a` y `b` no necesitan copiarse de vuelta.
+
+```text
+  RAM                                     VRAM
+  c_H = [14,8,14,12] ←── 16 bytes ─────── c_D = [14,8,14,12]
+                                          X a_D, b_D, c_D liberados
+```
+
+**(7) `printf`.** Ahora la CPU lee `c_H` de RAM e imprime `14 8 14 12`.
+
+En resumen, la región `data` evita que se copie el resultado intermedio a CPU para devolverlo inmediatamente a GPU:
+
+```text
+ SIN región data exterior (con copias por bucle):
+ RAM → a,b → GPU: suma → c → RAM → c → GPU: ×2 → c → RAM
+
+ CON región data exterior:
+ RAM → a,b → GPU: suma ── c en VRAM ──→ GPU: ×2 → c → RAM
+```
+
+Con floats de 4 bytes y $n$ elementos, eliminamos $2\cdot4n=8n$ bytes de transferencias intermedias. Para $n=4$, son 32 bytes: el tráfico de arrays pasa de 80 a 48 bytes. Esta estrategia es especialmente útil cuando repetimos muchos kernels, como en [Laplace](#134-paralelizar-laplace). Las demás cláusulas se desarrollan en [10.3](#103-gestión-de-datos).
 
 ### 9.3. Thread, warp, block y grid
 
-> **Conecta con:** [1.2 thread lógico frente a recurso físico](#12-recursos-físicos-y-unidades-de-ejecución) · [9.1 CPU vs GPU](#91-cpu-vs-gpu) · [9.4 alcance de shared memory](#94-jerarquía-de-memoria-de-gpu) · [11.2 índices de grid y block](#112-identificar-el-trabajo-de-cada-thread) · [12.2 divergencia](#122-métricas-que-conviene-examinar) · [↑ Índice](#índice)
+> **Conecta con:** [1.2 thread frente a core](#12-recursos-físicos-y-unidades-de-ejecución) · [9.2 kernel y lanzamiento](#92-host-y-device) · [9.4 memoria](#94-jerarquía-de-memoria-de-gpu) · [11.2 índices CUDA](#112-identificar-el-trabajo-de-cada-thread) · [12.2 divergencia](#122-métricas-que-conviene-examinar) · [↑ Índice](#índice)
 
-**Esquema visual — Grid de 3 bloques, 64 threads por bloque, 2 warps por bloque.**
+**Definiciones (modelo NVIDIA).**
 
-```text
-Grid de un kernel (192 threads lógicos)
-┌────────────────────┬────────────────────┬────────────────────┐
-│ Block 0            │ Block 1            │ Block 2            │
-│ Warp 0: T0...T31   │ Warp 0: T0...T31   │ Warp 0: T0...T31   │
-│ Warp 1: T32...T63  │ Warp 1: T32...T63  │ Warp 1: T32...T63  │
-└────────────────────┴────────────────────┴────────────────────┘
-Índices globales: 0–63           64–127             128–191
-El hardware puede ejecutar bloques en distintos momentos.
-```
+| Concepto | Definición |
+|---|---|
+| Thread | Cada ejecución individual del código del kernel. Por ejemplo, T2 calcula `c[2]` con su propio índice `i=2` y sus variables privadas (véase [9.2](#92-host-y-device)). |
+| Warp | Grupo de 32 posiciones de threads de un mismo block, utilizado por el hardware para emitir instrucciones. |
+| Block | Conjunto de threads que pueden compartir una región de memoria y sincronizarse mediante barreras de bloque. |
+| Grid | Conjunto de blocks correspondientes a un lanzamiento de kernel. |
 
+Sean $G$ el número de blocks del grid y $B$ el número de threads por block. En una configuración unidimensional:
 
-- **Thread:** unidad lógica que ejecuta el kernel sobre una parte de los datos. No equivale a un core físico.
-- **Warp:** conjunto de 32 threads en las GPU NVIDIA estudiadas. Ejecutan instrucciones en grupos (modelo SIMT RED: EH? ESTO ESTA EN LAS SLIDES?); si el control diverge (RED QUE QUIERES DECIR CON EL CONTROL QUE DIVERJA? PONE EJEMPLO), se ejecutan los caminos necesarios para distintos subconjuntos.
-- **Block:** grupo de threads que pueden cooperar mediante shared memory y barreras de bloque. Puede contener múltiples warps.
-- **Grid:** conjunto de bloques lanzados por una invocación de kernel. Puede contener muchos más threads que los simultáneamente residentes en el hardware.
+$$N_{\rm threads}=GB,\qquad W_{\rm block}=\left\lceil\frac{B}{32}\right\rceil.$$
+
+**Ejemplo:** `kernel<<<3,64>>>(...)` implica $G=3$, $B=64$, $N=192$ threads y 2 warps por block.
 
 ```text
-Grid
-├── Block 0: warp 0 (threads 0–31), warp 1 (32–63), ...
-├── Block 1: warp 0 (threads 0–31), warp 1 (32–63), ...
-└── ...
+                            GRID
+ ┌────────────────────┬────────────────────┬────────────────────┐
+ │ Block 0            │ Block 1            │ Block 2            │
+ │ ┌────────────────┐ │ ┌────────────────┐ │ ┌────────────────┐ │
+ │ │ Warp 0: T0–31  │ │ │ Warp 0: T0–31  │ │ │ Warp 0: T0–31  │ │
+ │ ├────────────────┤ │ ├────────────────┤ │ ├────────────────┤ │
+ │ │ Warp 1: T32–63 │ │ │ Warp 1: T32–63 │ │ │ Warp 1: T32–63 │ │
+ │ └────────────────┘ │ └────────────────┘ │ └────────────────┘ │
+ └────────────────────┴────────────────────┴────────────────────┘
+ i global: 0–63          64–127               128–191
 ```
 
-Las dimensiones de blocks/grids pueden ser 1D, 2D o 3D. Las slides presentan hasta 1024 threads por bloque como límite típico de NVIDIA. Conviene usar múltiplos de 32 para aprovechar warps completos; no es una obligación de sintaxis o ejecución. No confundir threads lanzados con threads concurrentes (CUAL ES LA DIFERENCIA). El ejemplo H100 de `GPU-OpenACC.pdf`, p. 26, señala 294 912 threads concurrentes, no un máximo general de tamaño del grid. Los límites reales dependen del dispositivo y de los recursos requeridos por el kernel.
+Para identificar un thread de manera única: $i=bB+t$, con $b\in\{0,\ldots,G-1\}$ y $t\in\{0,\ldots,B-1\}$. Blocks y grids también admiten geometrías 2D y 3D ([11.2](#112-identificar-el-trabajo-de-cada-thread)). El límite habitual de NVIDIA es 1024 threads por block; depende del dispositivo. No es obligatorio que $B$ sea múltiplo de 32: para $B=48$, el último warp tiene 16 posiciones sin thread asignado.
+
+**Definición complementaria — SIMT** (*Single Instruction, Multiple Threads*): modelo en el que el hardware emite instrucciones para grupos de threads (warps), manteniendo estado individual por thread.
+
+**Definición — Divergencia de control.** Sea $P(i)$ el predicado de una instrucción `if` evaluado por el thread $i$ de un mismo warp $W$. Existe divergencia en esa bifurcación si
+
+$$\exists i,j\in W:\quad P(i)\ne P(j).$$
+
+Es decir, no todos los threads siguen la misma rama del flujo de instrucciones.
+
+**Ejemplo:** transformar un vector de 32 elementos mediante
+
+$$f_i(x)=\begin{cases}x+1 & i\text{ par},\\2x & i\text{ impar}.\end{cases}$$
+
+```cuda
+__global__ void transformar(float *a) {
+    int i = threadIdx.x;
+    if (i % 2 == 0) a[i] += 1;
+    else            a[i] *= 2;
+}
+// Dentro de main, con d_a ya reservado y copiado:
+transformar<<<1, 32>>>(d_a);
+```
+
+No es un `for`: hay 32 threads, uno por índice. Todos evalúan el mismo `if`; 16 toman cada rama. Si las ramas se ejecutan por separado:
+
+```text
+                   T0 T1 T2 T3 T4 T5 ... T30 T31
+ i par?            sí no sí no sí no ...  sí  no
+ Rama +1           ●  ·  ●  ·  ●  ·  ...  ●   ·
+ Rama ×2           ·  ●  ·  ●  ·  ●  ...  ·   ●
+ Código común      ●  ●  ●  ●  ●  ●  ...  ●   ●
+```
+
+Si inicialmente todos los elementos valen 3, el resultado es `[4,6,4,6,...]`. Es correcto, pero el warp debe realizar trabajo correspondiente a ambas ramas; en cada una se utilizan sólo 16 de sus 32 posiciones. En este modelo simplificado, el aprovechamiento de posiciones durante las dos instrucciones es $32/(2\cdot32)=50\%$. No implica que el tiempo total se duplique: el compilador puede emplear otras estrategias para ramas cortas.
+
+**Contraejemplo sin divergencia:** si el predicado fuera `i < 32` con el mismo lanzamiento, sería verdadero para los 32 threads. No hay divergencia dentro del warp, aunque otro warp de un lanzamiento mayor pudiera tomar la rama contraria. Véase [12.2](#122-métricas-que-conviene-examinar).
+
+**Definiciones — Threads lanzados, residentes y en ejecución.**
+
+| Estado | Significado |
+|---|---|
+| Lanzados | Todos los threads que se ha pedido ejecutar con `kernel<<<G,B>>>(...)`: $GB$. |
+| Residentes en un instante $t$ | Threads de blocks que tienen asignados los recursos necesarios para ejecutarse en ese instante. Pueden estar esperando datos. |
+| Ejecutando una instrucción en $t$ | Threads residentes que participan en instrucciones que se están ejecutando en ese instante. |
+
+Sean $L$ el conjunto de threads lanzados, $R(t)$ el conjunto de residentes y $E(t)$ el conjunto de los que ejecutan instrucciones en un instante. Entonces $E(t)\subseteq R(t)\subseteq L$.
+
+**Ejemplo hipotético:** `kernel<<<6,64>>>(...)` solicita 384 threads. La GPU del ejemplo admite dos blocks residentes a la vez.
+
+```text
+                fase 1             fase 2             fase 3
+ Block 0,1    [ residentes ]        terminados
+ Block 2,3      pendientes        [ residentes ]       terminados
+ Block 4,5      pendientes          pendientes       [ residentes ]
+                 128                  128                128
+```
+
+$|L|=384$, $\max_t|R(t)|=128$ en este ejemplo. No necesariamente los 128 realizan una instrucción en el mismo instante. El orden real de blocks no está garantizado. El valor de 294 912 threads concurrentes asociado a H100 es una cifra ilustrativa de capacidad teórica, no un límite general del tamaño del grid ni una capacidad garantizada para cualquier H100 o kernel. La residencia depende de los recursos físicos disponibles y de los que requiere cada block.
 
 ### 9.4. Jerarquía de memoria de GPU
 
-> **Conecta con:** [9.2 RAM host vs memoria device](#92-host-y-device) · [9.3 warp y block](#93-thread-warp-block-y-grid) · [2.6 localidad](#26-optimización-secuencial-y-localidad) · [11.4 sincronización de bloque](#114-cooperación-y-sincronización) · [12.2 coalescencia](#122-métricas-que-conviene-examinar) · [↑ Índice](#índice)
+> **Conecta con:** [1.2 registro y caché](#12-recursos-físicos-y-unidades-de-ejecución) · [9.2 host/device](#92-host-y-device) · [9.3 blocks y threads](#93-thread-warp-block-y-grid) · [11.3 reserva](#113-reserva-y-transferencia-de-memoria) · [11.4 sincronización](#114-cooperación-y-sincronización) · [11.5 reducción](#115-reducción-en-cuda) · [↑ Índice](#índice)
 
-**Esquema visual — Alcance lógico de cada memoria; no representa tamaños ni posiciones físicas exactas.**
+**Definiciones.** Sea $x$ una variable de GPU.
+
+- **Alcance lógico:** conjunto de threads autorizados a acceder a $x$, según el espacio de memoria al que pertenece.
+- **Ubicación física:** componente del hardware donde se almacena $x$ (o que respalda su almacenamiento).
+- **SRAM** (*Static Random Access Memory*): tecnología de memoria rápida que no requiere refresco periódico mientras recibe alimentación; se emplea en cachés y shared memory.
+
+**Espacios de memoria.**
+
+| Espacio | Definición / acceso | Ubicación física | Ejemplo de uso |
+|---|---|---|---|
+| Registers | Almacenamiento privado de un thread, usado directamente por instrucciones | Banco de registros en chip GPU | índice `i`, acumulador temporal |
+| Shared memory | Memoria de lectura/escritura compartida sólo por los threads del mismo block, durante su ejecución | SRAM en chip GPU | array de parciales de un block |
+| Global memory | Memoria de lectura/escritura accesible por threads de todos los blocks, persistente entre kernels mientras esté reservada | DRAM de GPU, con cachés | vectores `a`, `b`, `c` |
+| Local memory | Espacio de memoria privado de un thread, distinto de los registros | Respaldado por DRAM de GPU, con cachés | arrays privados o valores desplazados de registros por falta de espacio |
+| Constant memory | Espacio de memoria que los threads pueden leer, pero no escribir desde el kernel | Memoria del device con caché especializada | parámetros constantes del cálculo |
+
+Local y constant son espacios definidos por alcance y permisos, no dos escalones adicionales de velocidad. Una variable privada puede almacenarse en registros o local memory, según el compilador y los recursos. La caché no es shared memory: la primera almacena copias automáticamente; la segunda permite al código del block gestionar sus datos compartidos.
+
+**Organización lógica — Quién puede acceder a qué.** Ejemplo: dos blocks de 64 threads.
 
 ```text
-HOST: CPU + RAM
-        │ transferencias host/device
-DEVICE: GPU
- ┌──────────────────────┐     ┌──────────────────────┐
- │ Block 0              │     │ Block 1              │
- │ T0 [reg] T1 [reg]    │     │ T0 [reg] T1 [reg]    │
- │     ↕      ↕         │     │     ↕      ↕         │
- │  [ shared de B0 ]    │     │  [ shared de B1 ]    │
- └───────────┬──────────┘     └───────────┬──────────┘
-             └─────────────┬─────────────┘
-                     [ GLOBAL DRAM ]
-       Cada bloque tiene su shared durante su ejecución;
-       global es accesible por todos los bloques.
-
-RED ESTE DIBUJO DEBE SER MUCHO MAS GRANDE Y DESCRIPTIVO
+ BLOCK 0                              BLOCK 1
+ ┌─────────────────────────────┐     ┌─────────────────────────────┐
+ │ Warp 0                      │     │ Warp 0                      │
+ │ T0     T1    ...     T31    │     │ T0     T1    ...     T31    │
+ │ ↕      ↕              ↕     │     │ ↕      ↕              ↕     │
+ │ R0     R1    ...     R31    │     │ R0     R1    ...     R31    │
+ │                             │     │                             │
+ │ Warp 1                      │     │ Warp 1                      │
+ │ T32    T33   ...     T63    │     │ T32    T33   ...     T63    │
+ │ ↕      ↕              ↕     │     │ ↕      ↕              ↕     │
+ │ R32    R33   ...     R63    │     │ R32    R33   ...     R63    │
+ │                             │     │                             │
+ │ Todos los 64 threads ↕      │     │ Todos los 64 threads ↕      │
+ │ ┌─────────────────────────┐ │     │ ┌─────────────────────────┐ │
+ │ │ Shared memory: S0       │ │     │ │ Shared memory: S1       │ │
+ │ └─────────────────────────┘ │     │ └─────────────────────────┘ │
+ └─────────────┬───────────────┘     └─────────────┬───────────────┘
+               ↕                                   ↕
+ ┌─────────────────────────────────────────────────────────────────┐
+ │ GLOBAL MEMORY: accesible desde todos los threads                │
+ │ a[0:n], b[0:n], c[0:n], ...                                     │
+ └─────────────────────────────────────────────────────────────────┘
 ```
 
-RED: ACLARA UN POQUITO MAS QUE ES EL  ALCANCE LOGICCO... NO ENTIENDO LA JERRAR QUIA DE ESTA TABLA QUE HAS HEHCO... A DONDE SE UBICA FISICAMENTE CADA MEMORIA? LOCAL Y CONSTANT NO RECUERDO HABERLAS VISTO EN LAS DIAPOSITIVAS... PERO A VER QUE ME DECIS. 
+`Ri` representa los registros privados del thread `Ti` de su block; `S0` y `S1` son regiones disjuntas. Las flechas son relaciones de acceso, no una ruta física: un thread puede leer global memory sin copiar primero a shared memory.
 
-| Memoria | Alcance lógico | Función |
-|---|---|---|
-| Registers | thread | valores privados de acceso rápido; cantidad limitada |
-| Shared memory | block | memoria rápida en el chip GPU, compartida por los threads del mismo bloque |
-| Global memory (DRAM) | device | almacena arrays y datos accesibles por todos los bloques; mayor capacidad/latencia |
-| Constant memory | device, lectura desde threads | datos constantes durante ejecución de kernel |
-| Local memory | thread | espacio privado lógico; puede estar respaldado por memoria del dispositivo, no necesariamente registros |
+**Organización física — Dónde están las memorias.**
 
-La shared memory no es RAM del [host](#92-host-y-device) ni memoria exclusiva de un [warp](#93-thread-warp-block-y-grid). Cada bloque dispone de su región de shared memory durante su ejecución, y los bloques no comparten esa región. Las slides ilustran que shared memory es mucho más rápida que global memory; la cifra concreta de 500× de la p. 30 es orientativa del material, no una relación universal.
+```text
+ HOST                                    DEVICE (GPU discreta)
+ ┌──────────────────────────┐           ┌──────────────────────────────┐
+ │ CHIP CPU                 │           │ CHIP GPU (cálculo)           │
+ │ ┌────────┐ ┌────────┐    │           │ ┌──────────┐ ┌──────────┐    │
+ │ │ core 0 │ │ core 1 │    │           │ │ unidades │ │ unidades │    │
+ │ │ regs,L1│ │ regs,L1│    │           │ │ cálculo  │ │ cálculo  │    │
+ │ └────────┘ └────────┘    │           │ │ registros│ │ registros│    │
+ │ cachés L2/L3             │           │ │ shared   │ │ shared   │    │
+ └────────────┬─────────────┘           │ │ caché L1 │ │ caché L1 │    │
+              ↕                          │ └──────────┘ └──────────┘    │
+ ┌──────────────────────────┐           │         caché L2             │
+ │ RAM principal (DRAM)     │           └─────────────┬────────────────┘
+ │ a, b, c                  │                         ↕
+ └────────────┬─────────────┘           ┌──────────────────────────────┐
+              │  interconexión          │ VRAM (DRAM de GPU)           │
+              └───────────────────────↔│ global: d_a, d_b, d_c         │
+                                        │ respaldo de local/constant   │
+                                        └──────────────────────────────┘
+```
 
-Los threads dentro de un bloque pueden intercambiar datos y sincronizarse mediante barrera de bloque. Entre bloques se puede escribir en memoria global y utilizar operaciones atómicas, pero no asumir un orden de ejecución o una barrera global ordinaria dentro de un kernel. Una estrategia común es finalizar el kernel y lanzar otro para la siguiente etapa.
+DRAM de GPU está fuera del chip de cálculo (puede estar en su mismo encapsulado); registros, shared y cachés están en el chip. Aproximadamente: registros y shared ofrecen baja latencia y capacidad limitada; DRAM ofrece mayor capacidad y latencia. No hay una razón universal de velocidades.
+
+**Ejemplo — Reducción usando shared memory.** Un block con cuatro threads calcula $\sum_{i=0}^3 a_i$, con $a=(3,1,7,0)$.
+
+```text
+ GLOBAL       a=[3, 1, 7, 0]
+                 ↓  ↓  ↓  ↓
+ THREADS         T0 T1 T2 T3
+                 ↓  ↓  ↓  ↓
+ SHARED       s=[3, 1, 7, 0]      cada thread carga un dato
+              ─── barrera ───
+              s[0]+=s[2] (T0)     s[1]+=s[3] (T1)
+              s=[10,1, 7, 0]
+              ─── barrera ───
+              s[0]+=s[1] (T0)
+                 ↓
+ GLOBAL       parcial=11
+```
+
+Una barrera de block obliga a sus threads a esperar hasta que todos hayan alcanzado ese punto; así se completan las escrituras antes de leerlas en la siguiente etapa. Otros blocks no pueden acceder a `s`. Véanse [4.4 reducción](#44-reducción-y-prefijos-paralelos) y [11.5 implementación CUDA](#115-reducción-en-cuda).
+
+**Asignación de shared memory.** El programador o compilador determina cuántos bytes necesita cada block; el hardware asigna esa región cuando admite el block para ejecución y la reutiliza al finalizarlo. Por ello, si un conjunto de recursos físicos dispone de $M$ bytes y cada block requiere $s>0$, el número de blocks que pueden residir allí simultáneamente queda acotado por $\lfloor M/s\rfloor$ (pueden existir otras restricciones). La shared memory pertenece lógicamente al block, no al warp ni al host.
+
+**Sincronización entre blocks.** Una barrera de block no sincroniza el grid entero. Para usar resultados de varios blocks se puede escribir en global memory y lanzar una siguiente etapa después de completar el kernel anterior ([11.4](#114-cooperación-y-sincronización)). Las [operaciones atómicas](#64-sincronización) permiten ciertas actualizaciones concurrentes, pero no constituyen una barrera global.
 
 ---
 
@@ -1602,165 +2237,723 @@ Los threads dentro de un bloque pueden intercambiar datos y sincronizarse median
 
 [↑ Índice](#índice) · [10.1 Modelo de programación](#101-modelo-de-programación) · [10.2 Compute constructs: parallel y kernels](#102-compute-constructs-parallel-y-kernels) · [10.3 Gestión de datos](#103-gestión-de-datos) · [10.4 Atomic, reduction y async](#104-atomic-reduction-y-async) · [10.5 Compilación y verificación](#105-compilación-y-verificación)
 
-
-*Fuente: `07gpu/GPU-OpenACC.pdf`, pp. 37–66; `07gpu/Laplace - recommendations.pdf`, pp. 2–5.*
+*Fuentes: `07gpu/GPU-OpenACC.pdf`, pp. 37–66; `07gpu/laplace-gpu/run.sh`; `07gpu/laplace-gpu/IMPORTANT To connect to.txt`; `07gpu/Laplace - recommendations.pdf`, pp. 2–5; `01information/SLURM Advanced.pdf`. Los programas mínimos y los cálculos de coste de este capítulo son ejemplos didácticos propios; la ejecución local con GCC es una ampliación práctica.*
 
 ### 10.1. Modelo de programación
 
-> **Conecta con:** [6.1 directivas OpenMP](#61-modelo-forkjoin) · [9.2 host y device](#92-host-y-device) · [9.3 grid, block y warp](#93-thread-warp-block-y-grid) · [11.1 CUDA explícito](#111-modelo) · [↑ Índice](#índice)
+> **Conecta con:** [1.2 procesos, cores y threads](#12-recursos-físicos-y-unidades-de-ejecución) · [6.1 OpenMP](#61-modelo-forkjoin) · [7.1 MPI](#71-message-passing-interface) · [9.2 host, device y kernel](#92-host-y-device) · [9.3 grid, block y warp](#93-thread-warp-block-y-grid) · [10.5 ejecutar en Aolin](#105-compilación-y-verificación) · [↑ Índice](#índice)
 
-**Esquema visual — El paralelismo de OpenACC es abstracto; correspondencia CUDA orientativa.**
+#### Qué es OpenACC y dónde se ejecuta
 
-```text
-OpenACC             CUDA (mapeo orientativo del material)
- gang       ─────→  block
-   worker   ─────→    grupo de ejecución (p. ej. warp)
-     vector ─────→      threads
+**Definición (acelerador).** Procesador adicional al que la CPU delega determinados cálculos para mejorar su rendimiento. Aquí se trata de la GPU (véase [9.2](#92-host-y-device)).
 
-Bucle C + pragma → compilador → kernels GPU
-No es una equivalencia universal de tamaños ni de recursos.
-```
+**Definición (offloading).** Delegar la ejecución de un cálculo de la CPU a ese acelerador.
 
+**Definición (OpenACC).** Interfaz de programación que permite expresar ese offloading mediante directivas al compilador. En C escribimos `#pragma acc ...` delante del código que queremos ejecutar en la GPU. El compilador genera el código GPU y las órdenes necesarias para lanzarlo desde la CPU.
 
-OpenACC es una API de directivas para C/C++ y Fortran, no un lenguaje GPU. Permite expresar paralelismo y gestión de datos a un compilador, con un grado de abstracción y portabilidad superior a CUDA. El coste es que ciertas optimizaciones dependientes de arquitectura no se expresan tan directamente.
+Por ejemplo, para calcular $c_i=a_i+b_i$, la CPU puede ejecutar el `for` entero o delegar ese bucle a la GPU mediante `#pragma acc parallel loop`. En el segundo caso, las iteraciones se reparten entre threads GPU. La pregunta siguiente es cómo se compara este reparto con los que ya conocemos.
 
-Tres niveles de paralelismo descritos en el material: **gang**, **worker**, **vector**. En las slides se relacionan orientativamente con block, [warp](#93-thread-warp-block-y-grid) y thread CUDA respectivamente; el mapeo exacto depende del compilador/dispositivo. Se pueden elegir `num_gangs`, `num_workers` y `vector_length`.
-
-### 10.2. Compute constructs: parallel y kernels
-
-> **Conecta con:** [5.1 dependencias de iteraciones](#51-dependencias-dentro-y-entre-iteraciones) · [5.3 transformar dependencias](#53-loop-skewing-e-inducción) · [6.3 work-sharing](#63-work-sharing) · [9.3 jerarquía GPU](#93-thread-warp-block-y-grid) · [2.4 recorrido matricial](#24-arrays-matrices-y-strings) · [↑ Índice](#índice)
-
-**Esquema visual — collapse(2): combinar espacios de iteración.**
+**¿Estamos creando threads o procesos?** En los programas de este capítulo, un único proceso de CPU ejecuta `main()` y, al llegar a la directiva de cálculo, lanza un kernel en GPU. Los threads GPU ejecutan el código de ese kernel sobre distintas partes de los datos. No son procesos MPI ni threads de CPU de OpenMP. En [9.2](#92-host-y-device) se muestra exactamente qué hace cada thread en la suma de cuatro componentes.
 
 ```text
-i=0: (0,0) (0,1) (0,2)
-i=1: (1,0) (1,1) (1,2)
-          ↓ collapse(2)
-     (0,0) (0,1) (0,2) (1,0) (1,1) (1,2)
-        0     1     2     3     4     5  ← espacio lógico combinado
-Sólo es válido si los bucles y dependencias permiten el reparto.
+OpenMP                         MPI                         OpenACC (GPU)
+1 proceso CPU                  p procesos CPU              1 proceso CPU (main)
+┌──────────────────┐           ┌─────┐  ┌─────┐              │
+│ T0  T1  T2  T3   │           │ P0  │  │ P1  │              │ lanza kernel
+│  ↘   ↓   ↓  ↙    │           │ RAM │  │ RAM │              ▼
+│   RAM compartida │           └──┬──┘  └──┬──┘           ┌────────────────┐
+└──────────────────┘              └─mensajes┘              │ GPU: blocks    │
+                                                          │ T0 T1 T2 ...   │
+                                                          │ memoria GPU    │
+                                                          └────────────────┘
 ```
 
+| | OpenMP (CPU) | MPI | OpenACC (GPU) |
+|---|---|---|---|
+| Unidad de ejecución | thread CPU | proceso/rank | thread GPU, agrupado jerárquicamente |
+| Código inicial | `main` | `main` en cada rank | `main` en CPU |
+| Reparto de iteraciones | `omp parallel for` | explícito por rank | `acc parallel loop` |
+| Memoria | RAM compartida | espacio privado por proceso | RAM host + memoria device |
+| Lanzamiento desde Bash | `./main` | `mpirun -np 4 ./main` | `./main` |
+| Número de threads GPU | — | — | elegido por el compilador/runtime o condicionado por las cláusulas |
 
-`#pragma acc parallel` crea una región de ejecución paralela, pero sin reparto de trabajo explícito los gangs pueden ejecutar el mismo bucle redundante. `loop` indica cómo distribuir iteraciones. Se suelen combinar:
+OpenACC no requiere lanzar miles de procesos desde Bash. Un kernel es [código ejecutable en GPU](#92-host-y-device); el compilador genera ese código y las instrucciones de CPU que lo lanzan. El paralelismo GPU se produce cuando el proceso llega a una región acelerada.
+
+#### Primer programa completo: sumar dos vectores
+
+Dados $a,b\in\mathbb{R}^4$, queremos obtener $c_i=a_i+b_i$.
+
+Guardar este archivo como `suma.c`:
 
 ```c
-#pragma acc parallel loop
-for (int i=0;i<n;i++) c[i]=a[i]+b[i];
-```
+#include <stdio.h>
 
-`#pragma acc kernels` pide al compilador analizar la región y generar kernels donde detecte paralelismo. No garantiza que todos los bucles se paralelicen: revisar los mensajes del compilador. `parallel` expresa una decisión del programador; `kernels` delega más análisis al compilador.
+int main(void) {
+    int n = 4;
+    float a[4] = {2, 3, 1, 4};
+    float b[4] = {5, 1, 6, 2};
+    float c[4];
 
-| Cláusula | Significado |
-|---|---|
-| `collapse(n)` | combinar los n bucles anidados asociados en un espacio de iteraciones |
-| `independent` | afirmar que las iteraciones no presentan dependencias incompatibles |
-| `seq` | ejecutar un bucle secuencialmente |
-| `auto` | dejar al compilador elegir el paralelismo |
-| `tile(...)` | dividir iteraciones en bloques/tiles |
-| `gang`, `worker`, `vector` | indicar nivel de distribución |
-| `private`, `firstprivate` | especificar atributos de datos privados |
-| `reduction(op:vars)` | combinar contribuciones parciales |
-| `if(cond)` / `self` | decidir dónde ejecutar según condición/modelo |
-| `device_type` | particularizar directivas para dispositivos |
-| `default(none/present)` | control explícito de atributos/mapeos de datos |
+    #pragma acc parallel loop copyin(a[0:n], b[0:n]) copyout(c[0:n])
+    for (int i = 0; i < n; i++) {
+        c[i] = a[i] + b[i];
+    }
 
-Forzar `independent` sin verificar el algoritmo puede causar resultados erróneos. Conviene resolver primero las [dependencias](#51-dependencias-dentro-y-entre-iteraciones) y después optimizar la distribución. `collapse(2)` puede aumentar el paralelismo disponible al recorrer una matriz, si ambos bucles son adecuados.
-
-### 10.3. Gestión de datos
-
-> **Conecta con:** [9.2 host/device](#92-host-y-device) · [9.4 global memory](#94-jerarquía-de-memoria-de-gpu) · [2.3 punteros y reserva](#23-punteros-y-paso-de-parámetros) · [3.3 overhead](#33-fracción-secuencial-y-overhead) · [11.3 equivalente explícito CUDA](#113-reserva-y-transferencia-de-memoria) · [13.4 región persistente en Laplace](#134-paralelizar-laplace) · [↑ Índice](#índice)
-
-**Esquema visual — Ciclo de vida de un array en una región data.**
-
-```text
-HOST a             GPU a       HOST b           GPU b
-  │ copyin ─────────→│             │               │ create
-  │                  │──── kernel ───────────────→│
-  │                  │──── kernel ───────────────→│
-  │                  │             │←── copyout ──│
-  │                  X liberar     │               X liberar
-  └── a original                   └── b actualizado
-present: exige el mapping existente; no equivale a copiar.
-```
-
-
-El coste dominante de una mala implementación puede ser transferir arrays entre CPU y GPU repetidamente. Una región `data` especifica su vida útil en el dispositivo. Para arrays C, `a[inicio:longitud]` indica la sección de memoria, no índice final.
-
-| Cláusula | Entrada a región | Salida |
-|---|---|---|
-| `copy(a[0:n])` | reservar y copiar host → device | copiar device → host y liberar mapping cuando corresponda |
-| `copyin` | reservar y copiar host → device | liberar sin copiar resultado |
-| `copyout` | reservar sin copiar entrada | copiar device → host |
-| `create` | reservar sin copiar | liberar sin copiar |
-| `present` | exige que el dato esté ya presente | no efectúa una transferencia por sí misma |
-| `delete` | — | elimina el mapping cuando corresponda (p. ej., `exit data`) |
-
-```c
-#pragma acc data copyin(a[0:n],b[0:n]) copyout(c[0:n])
-{
-    #pragma acc parallel loop
-    for(int i=0;i<n;i++) c[i]=a[i]+b[i];
-    #pragma acc parallel loop
-    for(int i=0;i<n;i++) c[i]*=2.0f;
+    for (int i = 0; i < n; i++) printf("%g ", c[i]);
+    printf("\n");
+    return 0;
 }
 ```
 
-Así se transfieren las entradas al principio y la salida al final, no entre cada cálculo. Con `enter data` y `exit data` se puede controlar una vida útil no ligada a un bloque léxico, incluso entre funciones/archivos. Por ejemplo:
+Resultado esperado: `7 4 7 6`.
 
-```c
-#pragma acc enter data copyin(a[0:n]) create(b[0:n])
-#pragma acc parallel loop present(a[0:n],b[0:n])
-for(int i=0;i<n;i++) b[i]=2*a[i];
-#pragma acc exit data copyout(b[0:n]) delete(a[0:n])
+| Instrucción | Qué hace |
+|---|---|
+| Declaraciones de `a`, `b`, `c` | La CPU crea tres arrays en su memoria. |
+| `#pragma acc parallel loop` | Genera una región GPU y reparte las iteraciones del `for` entre unidades de ejecución del device. |
+| `copyin(a[0:n], b[0:n])` | Reserva las entradas en GPU y copia los $n$ elementos de cada array. |
+| `copyout(c[0:n])` | Reserva la salida en GPU sin copiar su contenido inicial; copia el resultado a CPU al terminar. |
+| `c[i] = a[i] + b[i]` | Calcula una componente. Las cuatro iteraciones son independientes. |
+| Segundo `for` | No tiene directiva: se ejecuta en CPU, una vez que `c` está disponible en RAM. |
+
+```text
+                      CPU                           GPU
+                  a = [2 3 1 4]        copyin        a = [2 3 1 4]
+                  b = [5 1 6 2]  ─────────────────→  b = [5 1 6 2]
+                  c = [ ? ? ? ? ]                    c = [ ? ? ? ? ]
+                                                        ↓ ↓ ↓ ↓
+                      launch  ────────────────────→    + + + +
+                                                        ↓ ↓ ↓ ↓
+                  c = [7 4 7 6]  ←─────────────────  c = [7 4 7 6]
+                                       copyout
+                  printf(...)                         liberar arrays
 ```
 
-`update device(a[0:n])` actualiza la copia GPU tras cambios en CPU; `update host(a[0:n])` recupera los cambios de GPU para usarlos en CPU sin terminar la región de datos. No asumir coherencia automática entre ambas copias. Estas explicaciones describen el caso normal cuando no existe ya un mapping; las reglas completas incluyen recuentos de referencias.
+El dibujo representa cuatro **iteraciones**, no garantiza cuatro threads físicos. El compilador puede utilizar más threads (algunos sin trabajo), o asignar varias iteraciones a un mismo thread. Las cláusulas de memoria se desarrollan en [10.3](#103-gestión-de-datos).
+
+#### Qué ordenador necesito y cómo lo ejecuto desde Bash
+
+**Definición (compilador).** Programa que transforma el archivo fuente `.c` en un ejecutable. En el laboratorio se utiliza `nvc`, compilador C de NVIDIA HPC SDK. `nvcc` es el compilador CUDA, no el que necesitamos para este programa OpenACC.
+
+| Entorno | Qué se necesita | Qué se puede comprobar |
+|---|---|---|
+| Tu ordenador con GPU NVIDIA compatible | Driver NVIDIA operativo, NVIDIA HPC SDK (`nvc`) y compatibilidad entre GPU, driver y compilador | Ejecución real en GPU local |
+| Tu ordenador sin GPU NVIDIA | GCC con soporte OpenACC para ejecución en host | Sintaxis, resultados y dependencias; no rendimiento GPU |
+| Aolin (UAB) | VPN XPV, acceso SSH y recursos GPU reservados mediante SLURM | Ejecución real en GPU del clúster |
+
+OpenACC no está restringido por definición a NVIDIA, pero este curso utiliza su compilador y sus GPUs. Una GPU integrada Intel o AMD no se convierte en una GPU NVIDIA por instalar `nvc`. Otros destinos necesitan un compilador/backend compatible.
+
+**Caso A — GPU NVIDIA local.** Desde una terminal de tu ordenador Linux:
+
+```bash
+lspci | grep -Ei 'vga|3d|display'  # qué dispositivos gráficos existen
+nvidia-smi                        # GPU NVIDIA visible y driver operativo
+command -v nvc                    # ¿está el compilador en PATH?
+nvc --version
+```
+
+Si hay GPU NVIDIA y `nvc` está instalado/configurado (HPC SDK), desde la carpeta que contiene `suma.c`:
+
+```bash
+nvc -acc=gpu -Minfo=all suma.c -o suma
+./suma
+```
+
+`-acc=gpu` activa OpenACC con destino GPU; `-Minfo=all` imprime el informe del compilador; `-o suma` da nombre al ejecutable. `./suma` inicia **un proceso CPU** que lanza el kernel cuando alcanza el bucle. No es necesario SLURM en un ordenador propio.
+
+**Caso B — Sin GPU NVIDIA (práctica local en CPU).** En Ubuntu, si no tienes GCC:
+
+```bash
+sudo apt install gcc
+```
+
+Desde la carpeta del programa:
+
+```bash
+gcc -O2 suma.c -o suma_serial
+./suma_serial
+
+gcc -O2 -fopenacc suma.c -o suma_acc
+ACC_DEVICE_TYPE=host ./suma_acc
+```
+
+El primer comando compila C ordinario: las directivas OpenACC se ignoran. El segundo activa OpenACC y selecciona explícitamente el dispositivo host al ejecutar. Ambos deben imprimir lo mismo. El modo host de GCC no garantiza paralelismo multicore; sirve para practicar y validar, no para medir speedup GPU. GCC también puede tener backends para aceleradores según cómo esté instalado, pero no se necesitan para este ejercicio.
+
+**Caso C — GPU del clúster.** No necesitas una GPU propia: tu ordenador es el terminal desde el que controlas una máquina remota. Con la VPN conectada, `ssh -p 54022 "$USER"@aolin-login.uab.es` abre sesión en el login node (sustituye `$USER` por tu usuario UAB si es distinto). El código se guarda en el clúster y se ejecuta mediante `sbatch run.sh`. El procedimiento completo con el script de la práctica está en [10.5](#105-compilación-y-verificación).
+
+```text
+Tu portátil            Login node Aolin           Nodo de cálculo
+[ Bash / VS Code ] ─SSH→ [ archivos + sbatch ] ───→ [ CPU + GPU NVIDIA ]
+                                 │                        │
+                                 └─ SLURM reserva ───────┘
+                                                         └→ ejecuta ./suma
+```
+
+### 10.2. Compute constructs: parallel y kernels
+
+> **Conecta con:** [5.1 dependencias](#51-dependencias-dentro-y-entre-iteraciones) · [5.3 inducción](#53-loop-skewing-e-inducción) · [6.3 work-sharing OpenMP](#63-work-sharing) · [9.3 jerarquía GPU](#93-thread-warp-block-y-grid) · [2.4 matrices](#24-arrays-matrices-y-strings) · [↑ Índice](#índice)
+
+#### Directiva, constructo y cláusula
+
+**Definición (directiva).** Instrucción al compilador, no una función de C. Ejemplo: `#pragma acc parallel loop`.
+
+**Definición (constructo).** Directiva junto con el bloque o bucle al que se aplica. Una región de cómputo (*compute construct*) especifica código que se ejecutará en el acelerador.
+
+**Definición (cláusula).** Opción que modifica una directiva: por ejemplo, `copyin(a[0:n])`, `reduction(+:s)` o `vector_length(32)`.
+
+```text
+#pragma acc parallel loop copyin(a[0:n]) copyout(b[0:n])
+            └─────┬─────┘ └────────┬────────┘
+          cómputo + reparto       cláusulas
+for (int i=0; i<n; i++) b[i]=2*a[i];
+└──────────────────────────────────┘
+          bucle asociado
+```
+
+#### Gang, worker y vector
+
+**Definición.** OpenACC organiza el paralelismo en tres niveles abstractos:
+
+| Nivel | Definición | Correspondencia NVIDIA orientativa |
+|---|---|---|
+| Gang | Grupo de trabajo que puede ejecutarse independientemente de otros gangs | Block |
+| Worker | Subgrupo de ejecución dentro de un gang | Grupo de threads; puede relacionarse con un warp |
+| Vector | Nivel más fino de ejecución simultánea sobre datos distintos | Lanes/threads GPU |
+
+La relación con [block, warp, thread](#93-thread-warp-block-y-grid) ayuda a interpretar el hardware, pero no es una igualdad universal. Un worker no tiene necesariamente 32 threads y `vector_length` no tiene que coincidir con el tamaño de un warp.
+
+```text
+                      Región paralela OpenACC
+                  ┌─────────────┴──────────────┐
+                Gang 0                       Gang 1
+           ┌───────┴───────┐            ┌───────┴───────┐
+        Worker 0        Worker 1     Worker 0        Worker 1
+         v0 v1 ...       v0 v1 ...    v0 v1 ...       v0 v1 ...
+```
+
+Por defecto dejamos que el compilador elija el reparto. Opcionalmente podemos indicarle los niveles y tamaños:
+
+```c
+#pragma acc parallel loop gang vector num_gangs(4) vector_length(32) \
+    copyin(a[0:n]) copyout(b[0:n])
+for (int i = 0; i < n; i++) b[i] = 2 * a[i];
+```
+
+`num_gangs(4)` solicita cuatro gangs; `vector_length(32)` solicita una longitud vectorial de 32. En un mapeo simple NVIDIA con un worker por gang, esto corresponde aproximadamente a 4 bloques de 32 threads. Para $n=1000$, esos 128 threads lógicos deben repartirse 1000 iteraciones, posiblemente mediante varias iteraciones por thread. No significa que el programa sólo calcule 128 resultados. El compilador puede ajustar los tamaños a restricciones del dispositivo; verificar el informe. `num_workers(w)` controla el nivel intermedio. No ajustar estos parámetros hasta tener una versión correcta.
+
+#### `parallel` no es `loop`
+
+La directiva `parallel` crea una región GPU. La directiva `loop` reparte las iteraciones de un bucle dentro de esa región. Se pueden escribir separadas o juntas.
+
+```c
+// Fragmento A: dos directivas equivalentes al fragmento B para este bucle
+#pragma acc parallel copyin(a[0:n]) copyout(b[0:n])
+{
+    #pragma acc loop
+    for (int i = 0; i < n; i++) b[i] = 2 * a[i];
+}
+
+// Fragmento B: forma combinada (usar A o B, no hace falta ejecutar ambos)
+#pragma acc parallel loop copyin(a[0:n]) copyout(b[0:n])
+for (int i = 0; i < n; i++) b[i] = 2 * a[i];
+```
+
+Sin `loop`, un bucle ordinario dentro de `parallel` puede ser ejecutado redundantemente por cada gang; no se ha solicitado repartir sus iteraciones. Es análogo a la diferencia entre `omp parallel` y `omp parallel for` del [capítulo 6](#63-work-sharing).
+
+```text
+n=8;  ejemplo de reparto, no configuración hardware exacta
+
+parallel sin loop:           parallel + loop:
+Gang 0: 0 1 2 3 4 5 6 7      Gang 0: 0 1 2 3
+Gang 1: 0 1 2 3 4 5 6 7      Gang 1: 4 5 6 7
+        trabajo repetido             cada i una vez
+```
+
+El primer caso puede provocar escrituras concurrentes sobre `b`; no utilizarlo para repartir este cálculo. Con `parallel loop`, el programador afirma que el reparto es válido (o declara una reducción u otra forma de coordinación apropiada).
+
+#### `kernels`: dejar que el compilador analice
+
+El mismo cálculo puede expresarse con `kernels`, que solicita al compilador analizar la región y generar uno o varios kernels. El compilador decide qué bucles puede paralelizar.
+
+```c
+#include <stdio.h>
+int main(void) {
+    int n = 4;
+    int a[4] = {1, 2, 3, 4}, b[4];
+    #pragma acc kernels copyin(a[0:n]) copyout(b[0:n])
+    {
+        for (int i = 0; i < n; i++) b[i] = 2 * a[i];
+    }
+    for (int i = 0; i < n; i++) printf("%d ", b[i]);
+    printf("\n");
+    return 0;
+}
+```
+
+Resultado esperado: `2 4 6 8`.
+
+| Constructo | Quién decide si el bucle admite paralelismo | Consecuencia |
+|---|---|---|
+| `parallel loop` | Programador | Debe asegurar que el reparto conserva el algoritmo. |
+| `kernels` | Compilador, mediante análisis | Puede no paralelizar un bucle si detecta o no puede descartar dependencias. |
+
+No confundir la directiva `kernels` con un kernel ([9.2](#92-host-y-device)): ambos constructos generan código para la GPU. Consultar `-Minfo=all` para saber qué ocurrió.
+
+**Contraejemplo:** $x_i=x_{i-1}+1$ para $i=1,\ldots,n-1$.
+
+```c
+// Correcto secuencial; no añadir parallel loop directamente.
+for (int i = 1; i < n; i++) x[i] = x[i-1] + 1;
+```
+
+```text
+x[0] → x[1] → x[2] → x[3]
+         RAW: cada iteración necesita la anterior
+```
+
+Es una [dependencia RAW](#51-dependencias-dentro-y-entre-iteraciones). `independent` afirma que las iteraciones son independientes; no elimina dependencias reales. `seq` solicita ejecución secuencial del bucle en su contexto, no necesariamente ejecución en CPU.
+
+#### Ejemplo 2D: `collapse(2)`
+
+Sea $A\in\mathbb{R}^{2\times3}$ y $B=2A$. Almacenamos las matrices como arrays lineales en [row-major](#24-arrays-matrices-y-strings).
+
+```c
+#include <stdio.h>
+int main(void) {
+    int n = 2, m = 3;
+    int a[6] = {1, 2, 3, 4, 5, 6}, b[6];
+    #pragma acc parallel loop collapse(2) copyin(a[0:n*m]) copyout(b[0:n*m])
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < m; j++)
+            b[i*m+j] = 2*a[i*m+j];
+    for (int k = 0; k < n*m; k++) printf("%d ", b[k]);
+    printf("\n");
+    return 0;
+}
+```
+
+Resultado: `2 4 6 8 10 12`.
+
+```text
+Sin collapse: bucle exterior i tiene 2 iteraciones
+              i=0 → (0,0) (0,1) (0,2)
+              i=1 → (1,0) (1,1) (1,2)
+
+Con collapse(2): espacio de iteración combinado, 6 pares
+     k=0    k=1    k=2    k=3    k=4    k=5
+     (0,0)  (0,1)  (0,2)  (1,0)  (1,1)  (1,2)
+```
+
+Para bucles rectangulares: $k=im+j$, $i=\lfloor k/m\rfloor$, $j=k\bmod m$. `collapse(2)` permite distribuir los $nm$ pares como un único espacio lógico. Sin `collapse`, el compilador también podría paralelizar ambos niveles por separado; no implica automáticamente que el interno sea secuencial. En [Laplace](#132-ecuación-de-laplace-bidimensional), la independencia de las celdas de una misma iteración hace útil esta transformación.
+
+Otras cláusulas (consultar cuando se necesiten):
+
+| Cláusula | Función |
+|---|---|
+| `auto` | Solicita análisis y decisión del compilador para el bucle. |
+| `independent` | Afirma independencia de iteraciones. |
+| `seq` | Ejecuta el bucle secuencialmente en su contexto. |
+| `tile(...)` | Divide el espacio de iteraciones en subbloques. |
+| `private(x)` | Copias privadas de `x` al nivel de paralelismo correspondiente, sin inicializar con el valor exterior. |
+| `firstprivate(x)` | Copia privada inicializada con el valor exterior al entrar en la región. |
+| `if(cond)` | Si la condición es falsa, ejecuta la región en host. |
+| `self` | Permite solicitar ejecución en host. |
+| `device_type` | Particulariza cláusulas según el dispositivo. |
+| `default(none)` | Exige atributos de datos explícitos cuando no están predeterminados. |
+| `default(present)` | Supone que los datos no escalares no especificados están presentes en el device. |
+
+### 10.3. Gestión de datos
+
+> **Conecta con:** [9.2 host/device](#92-host-y-device) · [9.4 global memory](#94-jerarquía-de-memoria-de-gpu) · [2.3 punteros](#23-punteros-y-paso-de-parámetros) · [4.2 coste de comunicación](#42-granularidad-balance-y-comunicación) · [11.3 gestión explícita CUDA](#113-reserva-y-transferencia-de-memoria) · [13.4 Laplace](#134-paralelizar-laplace) · [↑ Índice](#índice)
+
+#### Dos copias de un mismo array
+
+En el modelo de memoria separada, distinguimos $a_H$ (array en RAM) y $a_D$ (array en memoria GPU). La notación de C `a` se conserva en las directivas; el runtime mantiene una asociación (*mapping*) entre la dirección host y la reserva device. No significa que ambos arrays compartan físicamente los mismos bytes.
+
+**Definición (sección de array).** En una cláusula OpenACC, `a[s:l]` designa los $l$ elementos consecutivos a partir del índice $s$:
+
+$$a[s:l]=(a_s,a_{s+1},\ldots,a_{s+l-1}).$$
+
+Por ejemplo, `a[2:3]` corresponde a `a[2]`, `a[3]`, `a[4]`, no sólo a los índices 2 y 3. `a[0:n]` designa todo un vector de $n$ elementos.
+
+#### Qué hace cada cláusula
+
+Caso habitual: el array aún no está reservado en GPU cuando entramos en la región.
+
+| Cláusula | Entrada (host → GPU) | Salida (GPU → host) | Ejemplo de uso |
+|---|---|---|---|
+| `copy(a[0:n])` | Reservar y copiar | Copiar y liberar | Modificar un vector existente |
+| `copyin(a[0:n])` | Reservar y copiar | Liberar sin copiar | Entrada de sólo lectura |
+| `copyout(a[0:n])` | Reservar sin copiar | Copiar y liberar | Resultado calculado desde cero |
+| `create(a[0:n])` | Reservar sin copiar | Liberar sin copiar | Temporal que sólo se usa en GPU |
+| `present(a[0:n])` | Utilizar reserva existente | No copia ni libera por sí sola | Reutilizar datos en otro kernel |
+
+```text
+                 ENTRADA             GPU            SALIDA
+copy       RAM ────────→ [ a_D ] ────────→ RAM
+copyin     RAM ────────→ [ a_D ] ──X       (no devuelve datos)
+copyout    RAM    X───→ [ a_D ] ────────→ RAM
+create     RAM    X───→ [ a_D ] ──X
+present                  [ a_D ya existente ]
+```
+
+`X` = no se realiza esa copia. En `copyout` y `create`, el contenido inicial de la reserva no está definido; hay que escribirlo antes de leerlo. `copyin` no convierte el dato en constante: se puede modificar en device, pero no se copia de vuelta automáticamente. Si el dato ya estaba presente en una región exterior, las reglas de vida útil evitan normalmente repetir las reservas/copias. Aquí se estudia el caso simple.
+
+#### Ejemplo: modificar un vector (`copy`)
+
+```c
+#include <stdio.h>
+int main(void) {
+    int n = 4;
+    int a[4] = {1, 2, 3, 4};
+    #pragma acc parallel loop copy(a[0:n])
+    for (int i = 0; i < n; i++) a[i] += 10;
+    for (int i = 0; i < n; i++) printf("%d ", a[i]);
+    printf("\n");
+    return 0;
+}
+```
+
+```text
+RAM:  [1 2 3 4]  ── H→D ─→  GPU: [1 2 3 4]
+                                        +10
+RAM:  [11 12 13 14] ← D→H ─ GPU: [11 12 13 14]
+```
+
+Si usáramos sólo `copyin`, el cálculo modificaría la copia GPU, pero no recuperaría el resultado en la RAM en el modelo de memorias separadas. El modo host de GCC no reproduce esta separación física; no sirve para demostrar ese efecto.
+
+#### Regiones de datos: dos kernels sin copias intermedias
+
+**Definición (región `data`).** Bloque de código que controla la vida útil de reservas en GPU; no es una orden de ejecutar código en GPU. Dentro del bloque puede haber código CPU y regiones de cómputo GPU.
+
+Problema: $c=a+b$ y después $c\leftarrow2c$.
+
+```c
+#include <stdio.h>
+int main(void) {
+    int n = 4;
+    float a[4] = {2, 3, 1, 4};
+    float b[4] = {5, 1, 6, 2};
+    float c[4];
+
+    #pragma acc data copyin(a[0:n], b[0:n]) copyout(c[0:n])
+    {
+        #pragma acc parallel loop present(a[0:n], b[0:n], c[0:n])
+        for (int i = 0; i < n; i++) c[i] = a[i] + b[i];
+
+        #pragma acc parallel loop present(c[0:n])
+        for (int i = 0; i < n; i++) c[i] *= 2.0f;
+    }
+    for (int i = 0; i < n; i++) printf("%g ", c[i]);
+    printf("\n");
+    return 0;
+}
+```
+
+| Momento | RAM | GPU |
+|---|---|---|
+| Antes de `data` | `a`, `b` inicializados; `c` sin inicializar | Sin reservas |
+| Entrada a `data` | Sin cambios | Copias de `a`, `b`; reserva para `c` |
+| Fin del primer bucle | `c` aún sin actualizar | `c = [7,4,7,6]` |
+| Fin del segundo bucle | `c` aún sin actualizar | `c = [14,8,14,12]` |
+| Salida de `data` | `c = [14,8,14,12]` | Reservas liberadas |
+
+```text
+Sin región data exterior (si copiamos c en ambas etapas):
+CPU   a,b ───────→ | GPU kernel 1 | ──c──→ CPU ──c──→ | GPU kernel 2 | ──c──→ CPU
+
+Con región data exterior:
+CPU   a,b ───────→ | GPU kernel 1 | ──c en GPU──→ | GPU kernel 2 | ──c──→ CPU
+                   └──────────────── región data ────────────────┘
+```
+
+Para $n$ floats de 4 bytes, en el primer esquema transferimos $5(4n)=20n$ bytes (dos entradas, dos copias intermedias y una salida). En el segundo, $3(4n)=12n$ bytes. Ahorro: $8n$ bytes, sin cambiar el algoritmo. Este es un cálculo ideal de tráfico explícito, no una medición.
+
+#### `enter data`, `exit data` y `update`
+
+`data { ... }` delimita la vida útil mediante llaves. `enter data` y `exit data` permiten reservar y liberar en lugares distintos del programa, incluso funciones diferentes.
+
+```c
+#include <stdio.h>
+int main(void) {
+    int n = 4;
+    int a[4] = {1, 2, 3, 4};
+    int b[4];
+    #pragma acc enter data copyin(a[0:n]) create(b[0:n])
+
+    #pragma acc parallel loop present(a[0:n], b[0:n])
+    for (int i = 0; i < n; i++) b[i] = 2*a[i];
+
+    #pragma acc update host(b[0:n])
+    printf("Primer resultado: %d\n", b[0]);  // 2
+
+    a[0] = 10;  // modificación de la copia CPU
+    #pragma acc update device(a[0:1])
+
+    #pragma acc parallel loop present(a[0:n], b[0:n])
+    for (int i = 0; i < n; i++) b[i] = 2*a[i];
+
+    #pragma acc exit data copyout(b[0:n]) delete(a[0:n])
+    for (int i = 0; i < n; i++) printf("%d ", b[i]);
+    printf("\n");
+    return 0;
+}
+```
+
+Resultado final: `20 4 6 8`.
+
+```text
+enter data  → reservar a_D, b_D; copiar a_H a a_D
+kernel 1    → b_D = 2*a_D
+update host → b_H ← b_D, sin liberar b_D
+CPU         → a_H[0] = 10
+update device → a_D[0] ← a_H[0], sin nueva reserva
+kernel 2    → b_D = 2*a_D
+exit data   → b_H ← b_D; liberar b_D y a_D
+```
+
+`delete` libera el mapping cuando corresponde sin copiar de vuelta. No confundir `update` con una reserva nueva: actualiza una asociación existente.
 
 ### 10.4. Atomic, reduction y async
 
-> **Conecta con:** [5.4 race condition](#54-arrays-auxiliares-y-última-iteración) · [6.4 atomic](#64-sincronización) · [4.4 reducción](#44-reducción-y-prefijos-paralelos) · [7.5 asincronía y solapamiento](#75-comunicación-no-bloqueante) · [10.3 coherencia de copias](#103-gestión-de-datos) · [↑ Índice](#índice)
+> **Conecta con:** [5.4 carreras](#54-arrays-auxiliares-y-última-iteración) · [6.4 atomic](#64-sincronización) · [4.4 reducción](#44-reducción-y-prefijos-paralelos) · [7.5 operaciones no bloqueantes](#75-comunicación-no-bloqueante) · [10.3 gestión de datos](#103-gestión-de-datos) · [↑ Índice](#índice)
 
-**Esquema visual — Async y wait: dependencia entre cálculo y lectura.**
+#### Reducción
 
-```text
-CPU  lanzar async(1) ── trabajo independiente ── wait(1) ── usar resultado
-          │                                        ↑
-GPU       └─ [ kernel ] ── [ update host async(1) ]─┘
-          └───── operaciones en la cola 1 ────────┘
-Sin wait (o sincronización equivalente), leer el dato puede ser prematuro.
+**Definición.** Una reducción combina $n$ contribuciones mediante un operador asociativo (en el modelo matemático), por ejemplo $s=\sum_i a_i$. El cálculo se divide en resultados parciales, y estos se combinan al final. Repasar [árbol de reducción](#44-reducción-y-prefijos-paralelos).
+
+```c
+#include <stdio.h>
+int main(void) {
+    int n = 4;
+    int a[4] = {3, 1, 7, 0};
+    int s = 0;
+    #pragma acc parallel loop copyin(a[0:n]) reduction(+:s)
+    for (int i = 0; i < n; i++) s += a[i];
+    printf("%d\n", s);
+    return 0;
+}
 ```
 
+Resultado: `11`.
 
-`atomic update` protege una actualización read-modify-write, `atomic read`/`write` protegen lecturas/escrituras admitidas, `atomic capture` guarda el valor asociado a la operación. Para agregaciones, preferir una [reducción](#44-reducción-y-prefijos-paralelos) si es aplicable, pues evita que todas las contribuciones compitan por una única ubicación.
+```text
+      3     1     7     0
+       \   /       \   /
+         4           7      parciales
+          \         /
+               11           suma final
+```
 
-`async` permite encolar trabajo en GPU y continuar ejecutando CPU; distintas colas pueden permitir solapamiento si hay recursos y las tareas son independientes. `wait` sincroniza respecto a una o varias colas. Antes de leer una copia CPU actualizada asíncronamente, asegurar que la transferencia terminó.
+Sin `reduction(+:s)`, no se ha declarado la combinación de los acumuladores; no se puede asumir que se obtiene la suma correcta. Una reducción evita que todos los threads tengan que actualizar una única posición en cada iteración. En [Jacobi](#133-jacobi-error-y-dependencias), `reduction(max:error)` calcula el máximo de los cambios por celda. En coma flotante el orden de combinación puede cambiar el redondeo.
+
+#### Atomic
+
+**Definición (operación atómica).** Operación de memoria cuya actualización se realiza indivisiblemente respecto de otras operaciones atómicas compatibles sobre la misma posición. No equivale a una barrera global.
+
+Ejemplo: histograma de valores 0 y 1. Dos iteraciones pueden escribir la misma posición `h[a[i]]`; una reducción escalar no describe directamente ese destino variable.
+
+```c
+#include <stdio.h>
+int main(void) {
+    int n = 4;
+    int a[4] = {0, 1, 0, 0};
+    int h[2] = {0, 0};
+    #pragma acc parallel loop copyin(a[0:n]) copy(h[0:2])
+    for (int i = 0; i < n; i++) {
+        #pragma acc atomic update
+        h[a[i]]++;
+    }
+    printf("%d %d\n", h[0], h[1]);
+    return 0;
+}
+```
+
+```text
+T0: a[0]=0 ─┐
+T2: a[2]=0 ─┼─→ h[0] = 3   (3 incrementos atómicos)
+T3: a[3]=0 ─┘
+T1: a[1]=1 ───→ h[1] = 1
+```
+
+Sin atomic podrían perderse incrementos por una [race condition](#54-arrays-auxiliares-y-última-iteración). Con atomic, las operaciones sobre `h[0]` compiten por la misma dirección y pueden serializarse. `atomic read`, `atomic write` y `atomic capture` permiten otras operaciones admitidas (lectura, escritura y captura del valor asociado). Si sólo se necesita una suma global, suele ser preferible `reduction`.
+
+#### Async y wait
+
+**Definición (ejecución asíncrona).** El host puede continuar ejecutando instrucciones antes de que termine una operación enviada al dispositivo. Una cola (*queue*) ordena operaciones enviadas con el mismo identificador; colas distintas pueden permitir solapamiento, no lo garantizan.
+
+Por defecto, las regiones anteriores son síncronas con respecto a CPU. Con `async(1)`, la CPU puede realizar trabajo independiente y sincronizarse posteriormente mediante `wait(1)`.
+
+```c
+#include <stdio.h>
+int main(void) {
+    int n = 4;
+    int a[4] = {1, 2, 3, 4};
+    int b[4];
+    #pragma acc data copyin(a[0:n]) create(b[0:n])
+    {
+        #pragma acc parallel loop present(a[0:n], b[0:n]) async(1)
+        for (int i = 0; i < n; i++) b[i] = 2*a[i];
+
+        #pragma acc update host(b[0:n]) async(1)
+        printf("CPU: trabajo independiente\n");
+        #pragma acc wait(1)
+        printf("Resultado: %d\n", b[0]);
+    }
+    return 0;
+}
+```
+
+```text
+Tiempo →
+CPU:  lanzar kernel ─ encolar copia ─ printf independiente ─ wait(1) ─ leer b_H
+             │              │                                  ↑
+GPU:         └─ [ kernel ] ─┴─ [ copia GPU→RAM ] ───────────────┘
+                   operaciones ordenadas en cola 1
+```
+
+`wait(1)` garantiza que las operaciones previas de esa cola han terminado antes de leer `b`. `wait` sin argumentos espera todas las colas pertinentes. El ejemplo no pretende medir solapamiento; muestra la relación de dependencias. No introducir `async` hasta que la versión síncrona funcione correctamente.
 
 ### 10.5. Compilación y verificación
 
-> **Conecta con:** [10.2 kernels y parallel](#102-compute-constructs-parallel-y-kernels) · [10.3 transferencias](#103-gestión-de-datos) · [3.5 validación y medidas](#35-medición-experimental) · [14.6 SLURM GPU](#146-ejemplo-gpu) · [↑ Índice](#índice)
+> **Conecta con:** [10.1 primer programa](#101-modelo-de-programación) · [10.2 directivas](#102-compute-constructs-parallel-y-kernels) · [10.3 transferencias](#103-gestión-de-datos) · [14.1 acceso remoto](#141-acceso-remoto-y-recursos) · [14.2 comandos SLURM](#142-comandos-principales) · [14.6 ejemplo GPU](#146-ejemplo-gpu) · [3.5 medir](#35-medición-experimental) · [↑ Índice](#índice)
 
-**Esquema visual — Comprobar el resultado y también lo que hizo el compilador.**
+#### Ejecución real en Aolin (UAB), de principio a fin
 
-```text
-lapACC.c ── nvc -acc=gpu -Minfo=all ──┬─ ejecutable
-                                     └─ informe del compilador
-                                                ↓
-             ¿kernel? ¿reducción? ¿copias implícitas? ¿dependencias?
-                        ↓
-                   validar y medir
-```
-
-
-Las slides muestran NVIDIA HPC SDK y compilador `nvc`:
+**1. Desde tu ordenador:** conéctate a la VPN XPV de la UAB. Abre Bash en la carpeta local de `suma.c`. Usa tu usuario institucional real en lugar del texto `TU_USUARIO`.
 
 ```bash
-module add nvidia-hpc-sdk
-pgaccelinfo
-nvc -O2 -acc=gpu -Minfo=all lapACC.c -o lapACC -lm
+ssh -p 54022 TU_USUARIO@aolin-login.uab.es
 ```
 
-El material también incluye `-ta=tesla` en ejemplos de flags de la época. `-Minfo=accel` muestra información sobre aceleración; `-Minfo=all`, más optimizaciones. Buscar mensajes de kernels generados, [dependencias](#51-dependencias-dentro-y-entre-iteraciones) que impiden paralelizar, [reducciones](#44-reducción-y-prefijos-paralelos) reconocidas y transferencias implícitas. No basta con que compile: comparar resultados con la versión secuencial y medir ejecución global, incluidas transferencias.
+Ahora el terminal ejecuta los comandos en el login node, no en tu ordenador. Crea una carpeta remota:
+
+```bash
+mkdir -p ~/openacc
+exit
+```
+
+De vuelta en Bash local, sube el archivo (`scp` utiliza `-P` mayúscula para el puerto):
+
+```bash
+scp -P 54022 suma.c TU_USUARIO@aolin-login.uab.es:~/openacc/
+ssh -p 54022 TU_USUARIO@aolin-login.uab.es
+cd ~/openacc
+ls
+```
+
+**2. En el login node:** crea `run.sh` (por ejemplo con `nano run.sh`) con este contenido. Se conserva la configuración de GPU y módulos del script entregado para Laplace, añadiendo una task explícita y comprobaciones básicas.
+
+```bash
+#!/bin/bash
+#SBATCH --job-name=acc_suma
+#SBATCH -N 1
+#SBATCH -n 1
+#SBATCH --partition=cuda-ext.q
+#SBATCH --gres=gpu:GeForceRTX5070:1
+#SBATCH --output=slurm-%j.out
+
+set -e
+module load cuda
+module load nvhpc
+
+hostname
+nvidia-smi
+nvc --version
+nvc -O2 -acc=gpu -Minfo=all suma.c -o suma
+./suma
+```
+
+| Línea | Qué significa |
+|---|---|
+| `-N 1` | Un nodo de cálculo (un ordenador). |
+| `-n 1` | Una task de CPU; nuestro programa tiene un proceso host. |
+| `--partition=cuda-ext.q` | Cola GPU accesible remotamente. |
+| `--gres=gpu:GeForceRTX5070:1` | Reserva una GPU de ese modelo, según `run.sh` de la práctica. |
+| `--output=slurm-%j.out` | Archivo de salida del job; `%j` se sustituye por su identificador. |
+| `set -e` | Si una orden falla, el script se detiene. |
+| `module load cuda`, `module load nvhpc` | Configuran las herramientas instaladas en el clúster para esa sesión. |
+| `nvidia-smi` | Identifica la GPU visible y su estado. |
+| `nvc ...` | Compila C y las regiones OpenACC para GPU. |
+| `./suma` | Ejecuta el programa en el nodo asignado. |
+
+La guía de SLURM también permite `--gres=gpu:1` si no es obligatorio un modelo concreto. No modificar manualmente `CUDA_VISIBLE_DEVICES`: SLURM gestiona los dispositivos visibles. La disponibilidad actual de nodos, modelos y módulos debe comprobarse en Aolin (`sinfo`, `module avail`); el script reproduce los requisitos del material, no una prueba en vivo.
+
+**3. Enviar el trabajo y consultar resultados:**
+
+```bash
+sbatch run.sh
+squeue -u "$USER"
+```
+
+Si `sbatch` responde, por ejemplo, `Submitted batch job 12345`, consultar una vez creado el archivo:
+
+```bash
+cat slurm-12345.out
+```
+
+El identificador real será distinto. `sbatch` envía el script a SLURM y retorna; no ejecuta el cálculo directamente en el login node. `bash run.sh` no sustituye a `sbatch run.sh`: Bash ignoraría las líneas `#SBATCH` como comentarios.
+
+```text
+Terminal local       Login node          SLURM             Nodo con GPU
+ssh ────────────────→ sbatch run.sh ────→ cola
+                                         │ reserva
+                                         └────────────────→ module load
+                                                            nvc suma.c
+                                                            ./suma
+                                                              │ CPU
+                                                              └──→ GPU kernel
+cat slurm-ID.out ←── archivo de salida ←─────────────────── printf
+```
+
+Para recuperar el archivo en tu ordenador, desde la terminal local:
+
+```bash
+scp -P 54022 TU_USUARIO@aolin-login.uab.es:~/openacc/slurm-12345.out .
+```
+
+#### Cómo saber si realmente se ha paralelizado
+
+Hay dos comprobaciones distintas: compilación y ejecución.
+
+| Comprobación | Qué buscamos |
+|---|---|
+| `nvc -acc=gpu -Minfo=all ...` | Informe: código GPU generado, reparto gang/vector, reducciones, transferencias implícitas, dependencias. |
+| `nvidia-smi` en el nodo reservado | GPU disponible para el job. Por sí solo no demuestra que el programa la use. |
+| Ejecución con `NVCOMPILER_ACC_NOTIFY=3 ./suma` | En NVIDIA HPC SDK, informa de lanzamientos de kernels y transferencias (ampliación práctica de diagnóstico). |
+| Resultados | Coinciden con la versión secuencial. |
+
+Ejemplo **esquemático**, no salida exacta de una compilación real:
+
+```text
+suma.c: ... Generating NVIDIA GPU code
+        ... loop gang, vector(...)
+        ... Generating copyin(...)
+        ... Generating copyout(...)
+7 4 7 6
+```
+
+Si el compilador informa de una dependencia que impide paralelizar, estudiar primero el bucle ([5.1](#51-dependencias-dentro-y-entre-iteraciones)), no añadir `independent` a ciegas. `-Minfo=accel` limita la información a aceleración; `-Minfo=all` incluye otras optimizaciones.
+
+#### De los ejemplos a Laplace
+
+En [Jacobi](#133-jacobi-error-y-dependencias), la iteración $k+1$ depende de la $k$, pero las actualizaciones de las celdas interiores dentro de una iteración son independientes si se lee `A` y se escribe `Anew`. Por ello se paralelizan los bucles espaciales, no el `while` de convergencia.
+
+```text
+CPU: while (error > tol && iter < iter_max)
+         │
+         ├─ GPU: actualizar celdas de Anew desde A (parallel loop collapse(2))
+         ├─ GPU: calcular error máximo (reduction(max:error))
+         ├─ GPU: copiar Anew a A o gestionar intercambio de buffers
+         └─ CPU: comprobar condición de parada
+         ↺
+```
+
+La región de datos debe abarcar las iteraciones para evitar copiar matrices completas en cada paso. Si el control de convergencia está en CPU, sólo necesitamos recuperar el escalar del error en cada vuelta. La estrategia exacta de buffers y error debe conservar las condiciones de contorno y el criterio del código base. Ver [13.3](#133-jacobi-error-y-dependencias) y [13.4](#134-paralelizar-laplace).
+
+Para la práctica, el `run.sh` original compila `laplace.c` con `nvc -acc=gpu laplace.c -Minfo=all -o main` y ejecuta `time ./main 5000 5000`. Sustituir las dimensiones para pruebas pequeñas si el programa admite esos argumentos; usar el mismo tamaño, tolerancia y versión de optimización al comparar rendimiento. Para las pruebas de rendimiento desactivar los diagnósticos verbosos.
+
+**Resumen operacional:** escribir C correcto → elegir bucle independiente → `parallel loop` → declarar entradas y salidas → compilar con `nvc -acc=gpu` → reservar GPU si es remota → ejecutar → validar resultados → medir y optimizar transferencias.
 
 ---
 
