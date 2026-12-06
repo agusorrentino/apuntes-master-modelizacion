@@ -3125,7 +3125,23 @@ int main(void) {
     printf("\n");
     return 0;
 }
+
 ```
+
+| Momento | RAM (Host) | GPU (Device) |
+|---|---|---|
+| Antes de `enter data` | `a = [1,2,3,4]` <br> `b = [?,?,?,?]` | Sin reservas |
+| `enter data copyin(a) create(b)` | Sin cambios | `a = [1,2,3,4]` <br> `b = [?,?,?,?]` |
+| Fin del primer bucle | Sin cambios | `a = [1,2,3,4]` <br> **`b = [2,4,6,8]`** |
+| `update host(b)` | `a = [1,2,3,4]` <br> **`b = [2,4,6,8]`** | Sin cambios |
+| `a[0] = 10` (CPU) | **`a = [10,2,3,4]`** <br> `b = [2,4,6,8]` | `a = [1,2,3,4]` <br> `b = [2,4,6,8]` |
+| `update device(a[0:1])` | Sin cambios | **`a = [10,2,3,4]`** <br> `b = [2,4,6,8]` |
+| Fin del segundo bucle | `a = [10,2,3,4]` <br> `b = [2,4,6,8]` | `a = [10,2,3,4]` <br> **`b = [20,4,6,8]`** |
+| `exit data copyout(b) delete(a)` | `a = [10,2,3,4]` <br> **`b = [20,4,6,8]`** | Reservas liberadas |
+
+`?` indica memoria reservada pero no inicializada. La negrita indica los arrays cuyo contenido cambia en cada paso.
+
+En el modelo de memorias separadas, modificar un array en host no modifica su copia en device, ni viceversa. Las directivas `update host` y `update device` permiten sincronizar sus contenidos sin liberar las reservas de memoria.
 
 Resultado final: `20 4 6 8`.
 
@@ -3145,18 +3161,35 @@ exit data   → b_H ← b_D; liberar b_D y a_D
 
 > **Conecta con:** [5.4 carreras](#54-arrays-auxiliares-y-última-iteración) · [6.4 atomic](#64-sincronización) · [4.4 reducción](#44-reducción-y-prefijos-paralelos) · [7.5 operaciones no bloqueantes](#75-comunicación-no-bloqueante) · [10.3 gestión de datos](#103-gestión-de-datos) · [↑ Índice](#índice)
 
-#### Reducción
+#### Reducción (`reduction`)
 
-**Definición.** Una reducción combina $n$ contribuciones mediante un operador asociativo (en el modelo matemático), por ejemplo $s=\sum_i a_i$. El cálculo se divide en resultados parciales, y estos se combinan al final. Repasar [árbol de reducción](#44-reducción-y-prefijos-paralelos).
+**Definición.** Una reducción combina $n$ elementos mediante un operador asociativo $\star$ para obtener un único resultado:
+
+$$r=a_0\star a_1\star\cdots\star a_{n-1}.$$
+
+La asociatividad permite calcular resultados parciales independientemente y combinarlos después. Véase [4.4. Árbol de reducción](#44-reducción-y-prefijos-paralelos).
+
+| Operación | Expresión | Cláusula OpenACC | Elemento neutro matemático |
+|---|---|---|---|
+| Suma | $\sum_i a_i$ | `reduction(+:s)` | $0$ |
+| Producto | $\prod_i a_i$ | `reduction(*:p)` | $1$ |
+| Máximo | $\max_i a_i$ | `reduction(max:m)` | $-\infty$ |
+| Mínimo | $\min_i a_i$ | `reduction(min:m)` | $+\infty$ |
+
+**Ejemplo:** calcular la suma de los elementos de un vector.
 
 ```c
 #include <stdio.h>
+
 int main(void) {
     int n = 4;
     int a[4] = {3, 1, 7, 0};
     int s = 0;
+
     #pragma acc parallel loop copyin(a[0:n]) reduction(+:s)
-    for (int i = 0; i < n; i++) s += a[i];
+    for (int i = 0; i < n; i++)
+        s += a[i];
+
     printf("%d\n", s);
     return 0;
 }
@@ -3164,47 +3197,260 @@ int main(void) {
 
 Resultado: `11`.
 
+La cláusula `reduction(+:s)` permite utilizar acumuladores privados, inicializados a cero, y combinar sus valores al finalizar el bucle.
+
+Supongamos que utilizamos cuatro threads:
+
 ```text
-      3     1     7     0
-       \   /       \   /
-         4           7      parciales
-          \         /
-               11           suma final
+                    a = [3, 1, 7, 0]
+                         │  │  │  │
+                         ▼  ▼  ▼  ▼
+
+FASE 1: ACUMULACIÓN PRIVADA
+
+       Thread 0    Thread 1    Thread 2    Thread 3
+      ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐
+      │ s₀ = 0 │  │ s₁ = 0 │  │ s₂ = 0 │  │ s₃ = 0 │
+      │    +3  │  │    +1  │  │    +7  │  │    +0  │
+      │    ↓   │  │    ↓   │  │    ↓   │  │    ↓   │
+      │ s₀ = 3 │  │ s₁ = 1 │  │ s₂ = 7 │  │ s₃ = 0 │
+      └────┬───┘  └────┬───┘  └────┬───┘  └────┬───┘
+           │           │           │           │
+FASE 2: COMBINACIÓN DE PARCIALES
+           │           │           │           │
+           └─────┬─────┘           └─────┬─────┘
+                 ▼                       ▼
+           ┌───────────┐           ┌───────────┐
+           │ 3 + 1 = 4 │           │ 7 + 0 = 7 │
+           └─────┬─────┘           └─────┬─────┘
+                 │                       │
+                 └───────────┬───────────┘
+                             ▼
+                      ┌────────────┐
+                      │ 4 + 7 = 11 │
+                      └──────┬─────┘
+                             │
+                      GPU → CPU
+                             ▼
+                          s = 11
 ```
 
-Sin `reduction(+:s)`, no se ha declarado la combinación de los acumuladores; no se puede asumir que se obtiene la suma correcta. Una reducción evita que todos los threads tengan que actualizar una única posición en cada iteración. En [Jacobi](#133-jacobi-error-y-dependencias), `reduction(max:error)` calcula el máximo de los cambios por celda. En coma flotante el orden de combinación puede cambiar el redondeo.
+El árbol representa una posible estrategia de combinación; OpenACC se encarga de implementarla automáticamente.
 
-#### Atomic
+**¿Y si hay más elementos que threads?**
 
-**Definición (operación atómica).** Operación de memoria cuya actualización se realiza indivisiblemente respecto de otras operaciones atómicas compatibles sobre la misma posición. No equivale a una barrera global.
+Cada thread puede acumular varias contribuciones antes de la combinación final. Por ejemplo, con ocho elementos y cuatro threads:
 
-Ejemplo: histograma de valores 0 y 1. Dos iteraciones pueden escribir la misma posición `h[a[i]]`; una reducción escalar no describe directamente ese destino variable.
+```text
+a = [3, 1, 7, 0, 4, 1, 6, 3]
+
+Thread 0:  s₀ = 0 → 3 → 7  ──┐
+Thread 1:  s₁ = 0 → 1 → 2  ──┴─→  9 ──┐
+                                        ├──→ 25
+Thread 2:  s₂ = 0 → 7 → 13 ──┬─→ 16 ──┘
+Thread 3:  s₃ = 0 → 0 → 3  ──┘
+```
+
+**¿Por qué necesitamos `reduction`?** Sin esta cláusula, no se garantiza que los acumuladores privados se combinen correctamente. Si utilizáramos un único acumulador compartido, además, podrían producirse [race conditions](#54-arrays-auxiliares-y-última-iteración).
+
+**Ventaja matemática.** Para $n=2^k$ elementos:
+
+| | Reducción secuencial | Reducción en árbol |
+|---|---:|---:|
+| Operaciones totales | $n-1$ | $n-1$ |
+| Profundidad | $O(n)$ | $O(\log n)$ |
+
+No reducimos el número de operaciones necesarias para combinar los elementos, sino el número de etapas dependientes.
+
+**Observación:** en coma flotante, el cambio de orden de las operaciones puede producir diferencias de redondeo respecto de la versión secuencial.
+#### Atomic (`atomic`)
+
+**Definición.** Una operación atómica es una operación sobre una posición de memoria que se realiza de forma indivisible respecto de otras operaciones atómicas sobre esa misma posición.
+
+Veamos primero qué problema resuelve.
+
+##### Ejemplo: contar las apariciones de cada elemento
+
+Sea el vector $a=(0,1,0,0)$. Queremos construir un histograma $h$:
+
+$$h_j=\#\{i:a_i=j\}.$$
+
+Es decir, `h[0]` cuenta cuántos ceros hay y `h[1]` cuántos unos hay.
+
+```text
+             a = [ 0   1   0   0 ]
+                   │   │   │   │
+                   │   │   │   │
+                   ▼   │   ▼   ▼
+                  ┌┴───│───┴───┴┐
+                  │    │        │
+                  ▼    ▼        │
+               ┌─────┬─────┐    │
+               │  3  │  1  │◄───┘
+               └─────┴─────┘
+                 h[0]  h[1]
+```
+
+En C secuencial:
+
+```c
+int a[4] = {0, 1, 0, 0};
+int h[2] = {0, 0};
+
+for (int i = 0; i < 4; i++)
+    h[a[i]]++;
+```
+
+| Iteración | `a[i]` | Operación | Estado de `h` |
+|---|---:|---|---|
+| Inicial | — | — | `[0,0]` |
+| `i=0` | 0 | `h[0]++` | `[1,0]` |
+| `i=1` | 1 | `h[1]++` | `[1,1]` |
+| `i=2` | 0 | `h[0]++` | `[2,1]` |
+| `i=3` | 0 | `h[0]++` | `[3,1]` |
+
+##### ¿Qué problema aparece al paralelizar?
+
+Supongamos que asignamos una iteración a cada thread.
+
+```text
+Thread 0: i=0 → a[0]=0 → h[0]++
+Thread 1: i=1 → a[1]=1 → h[1]++
+Thread 2: i=2 → a[2]=0 → h[0]++
+Thread 3: i=3 → a[3]=0 → h[0]++
+```
+
+Los threads 0, 2 y 3 quieren modificar la misma posición de memoria: `h[0]`.
+
+Aunque `h[0]++` sea una única instrucción en C, conceptualmente requiere tres operaciones:
+
+1. Leer `h[0]`.
+2. Sumarle 1.
+3. Escribir el nuevo valor de `h[0]`.
+
+Si estas operaciones se intercalan entre threads, pueden perderse incrementos.
+
+```text
+SIN ATOMIC
+
+Tiempo ↓     Thread 0       Thread 2       Thread 3
+             ────────       ────────       ────────
+
+Lectura      lee 0          lee 0          lee 0
+                │              │              │
+Cálculo       0+1=1          0+1=1          0+1=1
+                │              │              │
+Escritura    escribe 1      escribe 1      escribe 1
+
+                    Resultado posible:
+                         h[0] = 1
+
+                    Resultado esperado:
+                         h[0] = 3
+```
+
+Tenemos una [race condition](#54-arrays-auxiliares-y-última-iteración).
+
+##### Solución: `atomic update`
 
 ```c
 #include <stdio.h>
+
 int main(void) {
     int n = 4;
     int a[4] = {0, 1, 0, 0};
     int h[2] = {0, 0};
+
     #pragma acc parallel loop copyin(a[0:n]) copy(h[0:2])
     for (int i = 0; i < n; i++) {
+
         #pragma acc atomic update
         h[a[i]]++;
     }
+
     printf("%d %d\n", h[0], h[1]);
     return 0;
 }
 ```
 
+Resultado: `3 1`.
+
+La directiva `atomic update` garantiza que cada incremento sea indivisible respecto de los demás incrementos atómicos sobre esa misma posición.
+
+Un posible orden de ejecución es:
+
 ```text
-T0: a[0]=0 ─┐
-T2: a[2]=0 ─┼─→ h[0] = 3   (3 incrementos atómicos)
-T3: a[3]=0 ─┘
-T1: a[1]=1 ───→ h[1] = 1
+CON ATOMIC
+
+               h[0] = 0                   h[1] = 0
+                   │                          │
+                   ▼                          ▼
+            ┌──────────────┐           ┌──────────────┐
+ Thread 0   │ leer 0       │  Thread 1 │ leer 0       │
+            │ sumar 1      │           │ sumar 1      │
+            │ escribir 1   │           │ escribir 1   │
+            └──────┬───────┘           └──────┬───────┘
+                   │                          │
+                   ▼                          ▼
+            ┌──────────────┐               h[1] = 1
+ Thread 2   │ leer 1       │
+            │ sumar 1      │
+            │ escribir 2   │
+            └──────┬───────┘
+                   │
+                   ▼
+            ┌──────────────┐
+ Thread 3   │ leer 2       │
+            │ sumar 1      │
+            │ escribir 3   │
+            └──────┬───────┘
+                   │
+                   ▼
+                h[0] = 3
+
+             RESULTADO: h = [3,1]
 ```
 
-Sin atomic podrían perderse incrementos por una [race condition](#54-arrays-auxiliares-y-última-iteración). Con atomic, las operaciones sobre `h[0]` compiten por la misma dirección y pueden serializarse. `atomic read`, `atomic write` y `atomic capture` permiten otras operaciones admitidas (lectura, escritura y captura del valor asociado). Si sólo se necesita una suma global, suele ser preferible `reduction`.
+**Importante:** no estamos serializando todo el bucle. Únicamente garantizamos que las actualizaciones sobre una misma posición sean indivisibles.
 
+El thread 1 puede actualizar `h[1]` mientras otro thread actualiza `h[0]`. Tampoco se garantiza el orden en que se realizan los incrementos sobre `h[0]`.
+
+##### Diferencia entre `atomic` y `reduction`
+
+```text
+ATOMIC                        REDUCTION
+
+ T0   T1   T2   T3             T0   T1   T2   T3
+  │    │    │    │              │    │    │    │
+  └────┴─┬──┴────┘             s₀   s₁   s₂   s₃
+         ▼                      │    │    │    │
+   ┌───────────┐                └────┴─┬──┴────┘
+   │ Variable  │                       ▼
+   │ compartida│                Combinar parciales
+   └───────────┘                       │
+                                       ▼
+                                  Resultado final
+```
+
+| | `atomic` | `reduction` |
+|---|---|---|
+| Acumuladores | Compartidos | Privados durante el cálculo |
+| Actualización | En cada iteración | Combinación de parciales al final |
+| Competencia por memoria | Puede ser elevada | Menor durante la acumulación |
+| Ejemplo típico | Histograma | Suma global, máximo, mínimo |
+
+Si muchos threads necesitan actualizar una misma posición, `atomic` puede convertirse en un cuello de botella. Para una suma global, normalmente es preferible `reduction`.
+
+##### Variantes de `atomic`
+
+| Directiva | Operación protegida |
+|---|---|
+| `atomic update` | Actualización de una variable |
+| `atomic read` | Lectura |
+| `atomic write` | Escritura |
+| `atomic capture` | Actualización y obtención del valor anterior o posterior |
+
+Una operación atómica no constituye una barrera: los demás threads no tienen que esperar a que todos alcancen ese punto.
 #### Async y wait
 
 **Definición (ejecución asíncrona).** El host puede continuar ejecutando instrucciones antes de que termine una operación enviada al dispositivo. Una cola (*queue*) ordena operaciones enviadas con el mismo identificador; colas distintas pueden permitir solapamiento, no lo garantizan.
