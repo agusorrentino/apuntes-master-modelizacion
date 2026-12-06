@@ -2355,6 +2355,25 @@ OpenMP                         MPI                         OpenACC (GPU)
 
 OpenACC no requiere lanzar miles de procesos desde Bash. Un kernel es [código ejecutable en GPU](#92-host-y-device); el compilador genera ese código y las instrucciones de CPU que lo lanzan. El paralelismo GPU se produce cuando el proceso llega a una región acelerada.
 
+**Una diferencia importante con OpenMP: los niveles de paralelismo.** En OpenACC los threads se organizan en grupos llamados *gangs* (habitualmente blocks en GPU NVIDIA). Cada gang puede contener varios *workers*, y cada worker varias posiciones de ejecución llamadas *vector lanes* (habitualmente threads CUDA). Véase [9.3](#93-thread-warp-block-y-grid) y la descripción detallada en [10.2](#102-compute-constructs-parallel-y-kernels).
+
+Al comienzo de una región `acc parallel`, cada gang ejecuta el código mediante una sola de esas posiciones (un worker y una vector lane). Los demás threads del gang no ejecutan por separado todo el código. Para repartir las iteraciones de un `for` entre gangs y threads utilizamos `acc loop` dentro de la región, o directamente `acc parallel loop`.
+
+```text
+OMP parallel:   T0 ejecuta el bloque completo
+                T1 ejecuta el bloque completo
+                ...
+
+ACC parallel:  Gang 0: una lane ejecuta el bloque
+                Gang 1: una lane ejecuta el bloque
+                ...
+
+ACC parallel loop: se reparten las iteraciones del for
+                   entre los niveles de paralelismo seleccionados.
+```
+
+Por eso, `omp parallel` y `acc parallel` no son equivalentes thread por thread. Que un gang contenga muchos threads no implica que todos ejecuten el bucle. En [10.2: cómo se reparten las iteraciones](#cómo-se-reparten-las-iteraciones-entre-gangs-workers-y-vector-lanes) veremos cuatro repartos del mismo bucle de 16 iteraciones, utilizando cada nivel por separado o en combinación.
+
 #### Primer programa completo: sumar dos vectores
 
 Dados $a,b\in\mathbb{R}^4$, queremos obtener $c_i=a_i+b_i$.
@@ -2488,64 +2507,265 @@ for (int i=0; i<n; i++) b[i]=2*a[i];
 
 #### Gang, worker y vector
 
-**Definición.** OpenACC organiza el paralelismo en tres niveles abstractos:
+**Definición.** OpenACC organiza el paralelismo en tres niveles:
 
 | Nivel | Definición | Correspondencia NVIDIA orientativa |
 |---|---|---|
-| Gang | Grupo de trabajo que puede ejecutarse independientemente de otros gangs | Block |
-| Worker | Subgrupo de ejecución dentro de un gang | Grupo de threads; puede relacionarse con un warp |
-| Vector | Nivel más fino de ejecución simultánea sobre datos distintos | Lanes/threads GPU |
+| Gang | Grupo de trabajo independiente de otros gangs. | Block |
+| Worker | Subgrupo de ejecución dentro de un gang. | Grupo de threads (no necesariamente un warp) |
+| Vector lane | Cada posición individual del nivel vectorial dentro de un worker. | Thread CUDA |
 
-La relación con [block, warp, thread](#93-thread-warp-block-y-grid) ayuda a interpretar el hardware, pero no es una igualdad universal. Un worker no tiene necesariamente 32 threads y `vector_length` no tiene que coincidir con el tamaño de un warp.
+Sean $G$ el número de gangs, $W$ el número de workers por gang y $V$ el número de vector lanes por worker. En el modelo lógico tenemos $G WV$ lanes en total. En un mapeo simple a NVIDIA, corresponden a $G$ blocks con $WV$ threads cada uno. La relación con [block, warp y thread](#93-thread-warp-block-y-grid) es orientativa: un worker no equivale necesariamente a un warp de 32 threads.
+
+**Ejemplo de referencia para todo este apartado:** $G=2$, $W=2$, $V=2$. Tenemos 8 lanes, que representaremos como threads GPU para entender el reparto.
 
 ```text
-                      Región paralela OpenACC
-                  ┌─────────────┴──────────────┐
-                Gang 0                       Gang 1
-           ┌───────┴───────┐            ┌───────┴───────┐
-        Worker 0        Worker 1     Worker 0        Worker 1
-         v0 v1 ...       v0 v1 ...    v0 v1 ...       v0 v1 ...
+                  Región paralela OpenACC
+                           │
+               ┌───────────┴───────────┐
+             Gang 0                  Gang 1
+               │                       │
+          ┌────┴────┐             ┌────┴────┐
+       Worker 0  Worker 1      Worker 0  Worker 1
+          │          │             │          │
+        T0 T1      T0 T1         T0 T1      T0 T1
 ```
 
-Por defecto dejamos que el compilador elija el reparto. Opcionalmente podemos indicarle los niveles y tamaños:
+Cada T0 o T1 es una lane **local a su worker**. Una lane queda identificada por la terna $(g,w,v)$, no sólo por su índice local $v$.
 
-```c
-#pragma acc parallel loop gang vector num_gangs(4) vector_length(32) \
-    copyin(a[0:n]) copyout(b[0:n])
-for (int i = 0; i < n; i++) b[i] = 2 * a[i];
-```
-
-`num_gangs(4)` solicita cuatro gangs; `vector_length(32)` solicita una longitud vectorial de 32. En un mapeo simple NVIDIA con un worker por gang, esto corresponde aproximadamente a 4 bloques de 32 threads. Para $n=1000$, esos 128 threads lógicos deben repartirse 1000 iteraciones, posiblemente mediante varias iteraciones por thread. No significa que el programa sólo calcule 128 resultados. El compilador puede ajustar los tamaños a restricciones del dispositivo; verificar el informe. `num_workers(w)` controla el nivel intermedio. No ajustar estos parámetros hasta tener una versión correcta.
+Los tamaños del ejemplo son didácticos: no se afirma que NVIDIA utilice físicamente esa geometría. El compilador puede escoger o ajustar los tamaños y el mapeo.
 
 #### `parallel` no es `loop`
 
-La directiva `parallel` crea una región GPU. La directiva `loop` reparte las iteraciones de un bucle dentro de esa región. Se pueden escribir separadas o juntas.
+`parallel` establece una región de cálculo en el dispositivo. `loop` distribuye las iteraciones de un bucle dentro de dicha región. Las cláusulas `gang`, `worker` y `vector` indican **en qué niveles** se reparte el trabajo.
+
+**Regla de ejecución:** al comienzo de una región `acc parallel`, cada gang ejecuta el código mediante una única lane de un único worker. Este modo inicial se denomina *gang-redundant*, *worker-single* y *vector-single*.
+
+Supongamos que los arrays `a`, `b` y `c` tienen 16 elementos (`n=16`). En todos los ejemplos queremos calcular $c_i=a_i+b_i$, con `a`, `b` y `c` arrays distintos y $i=0,\ldots,15$.
+
+**Caso 0 — `parallel` sin `loop`.** El fragmento siguiente no es una implementación correcta del reparto: los gangs repetirían el cálculo y podrían escribir concurrentemente en las mismas posiciones de `c`.
 
 ```c
-// Fragmento A: dos directivas equivalentes al fragmento B para este bucle
-#pragma acc parallel copyin(a[0:n]) copyout(b[0:n])
+#pragma acc parallel copyin(a[0:n], b[0:n]) copyout(c[0:n])
 {
-    #pragma acc loop
-    for (int i = 0; i < n; i++) b[i] = 2 * a[i];
+    for (int i = 0; i < n; i++)
+        c[i] = a[i] + b[i];
 }
-
-// Fragmento B: forma combinada (usar A o B, no hace falta ejecutar ambos)
-#pragma acc parallel loop copyin(a[0:n]) copyout(b[0:n])
-for (int i = 0; i < n; i++) b[i] = 2 * a[i];
 ```
 
-Sin `loop`, un bucle ordinario dentro de `parallel` puede ser ejecutado redundantemente por cada gang; no se ha solicitado repartir sus iteraciones. Es análogo a la diferencia entre `omp parallel` y `omp parallel for` del [capítulo 6](#63-work-sharing).
+En nuestro modelo de dos gangs, dos workers y dos lanes:
 
 ```text
-n=8;  ejemplo de reparto, no configuración hardware exacta
-
-parallel sin loop:           parallel + loop:
-Gang 0: 0 1 2 3 4 5 6 7      Gang 0: 0 1 2 3
-Gang 1: 0 1 2 3 4 5 6 7      Gang 1: 4 5 6 7
-        trabajo repetido             cada i una vez
+                       Gang 0                 Gang 1
+                  Worker 0  Worker 1     Worker 0  Worker 1
+                   T0  T1    T0  T1       T0  T1    T0  T1
+                   ↓   ·     ·   ·        ↓   ·     ·   ·
+                 0,...,15               0,...,15
+                 (todo el for)          (todo el for)
 ```
 
-El primer caso puede provocar escrituras concurrentes sobre `b`; no utilizarlo para repartir este cálculo. Con `parallel loop`, el programador afirma que el reparto es válido (o declara una reducción u otra forma de coordinación apropiada).
+`·` indica una lane que no participa en el cálculo mostrado. **No son los ocho threads ejecutando ocho veces el bucle:** en el modelo inicial una lane por gang ejecuta todo el bucle. En cambio, `omp parallel` ejecuta el bloque completo en cada thread del equipo (véase [6.3](#63-work-sharing)).
+
+Para distribuir las iteraciones, añadimos `loop`. Veamos qué sucede en cada nivel.
+
+#### Cómo se reparten las iteraciones entre gangs, workers y vector lanes
+
+En los cuatro casos siguientes suponemos $n=16$, $G=W=V=2$. Cada número de los diagramas es un índice `i` del `for`, no un valor del array. Se muestra **un posible reparto**, no una política exacta garantizada por OpenACC.
+
+**Caso A — Reparto sólo entre gangs (`gang`).**
+
+```c
+#pragma acc parallel loop gang copyin(a[0:n], b[0:n]) copyout(c[0:n])
+for (int i = 0; i < n; i++)
+    c[i] = a[i] + b[i];
+```
+
+```text
+Gang 0
+├─ Worker 0
+│  ├─ T0: 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7
+│  └─ T1: ·
+└─ Worker 1
+   ├─ T0: ·
+   └─ T1: ·
+
+Gang 1
+├─ Worker 0
+│  ├─ T0: 8 → 9 → 10 → 11 → 12 → 13 → 14 → 15
+│  └─ T1: ·
+└─ Worker 1
+   ├─ T0: ·
+   └─ T1: ·
+```
+
+El bucle se divide entre los dos gangs, pero no se reparte entre workers ni entre lanes de un mismo gang. Una lane por gang realiza ocho iteraciones secuencialmente. Dos lanes realizan trabajo útil.
+
+**Caso B — Reparto entre gangs y workers (`gang worker`).**
+
+```c
+#pragma acc parallel loop gang worker copyin(a[0:n], b[0:n]) copyout(c[0:n])
+for (int i = 0; i < n; i++)
+    c[i] = a[i] + b[i];
+```
+
+```text
+Gang 0
+├─ Worker 0
+│  ├─ T0: 0 → 1 → 2 → 3
+│  └─ T1: ·
+└─ Worker 1
+   ├─ T0: 4 → 5 → 6 → 7
+   └─ T1: ·
+
+Gang 1
+├─ Worker 0
+│  ├─ T0: 8 → 9 → 10 → 11
+│  └─ T1: ·
+└─ Worker 1
+   ├─ T0: 12 → 13 → 14 → 15
+   └─ T1: ·
+```
+
+Ahora también distribuimos las iteraciones entre los workers de cada gang. Dentro de cada worker todavía se utiliza una sola lane. Cuatro lanes realizan cuatro iteraciones cada una.
+
+**Caso C — Reparto entre gangs y vector lanes (`gang vector`).**
+
+```c
+#pragma acc parallel loop gang vector copyin(a[0:n], b[0:n]) copyout(c[0:n])
+for (int i = 0; i < n; i++)
+    c[i] = a[i] + b[i];
+```
+
+```text
+Gang 0
+├─ Worker 0
+│  ├─ T0: 0 → 2 → 4 → 6
+│  └─ T1: 1 → 3 → 5 → 7
+└─ Worker 1
+   ├─ T0: ·
+   └─ T1: ·
+
+Gang 1
+├─ Worker 0
+│  ├─ T0: 8 → 10 → 12 → 14
+│  └─ T1: 9 → 11 → 13 → 15
+└─ Worker 1
+   ├─ T0: ·
+   └─ T1: ·
+```
+
+Repartimos entre gangs y entre las lanes de un worker de cada gang, sin utilizar el nivel worker para repartir el bucle. Cuatro lanes realizan cuatro iteraciones cada una. Es habitual que en NVIDIA se utilice `gang vector` con un único worker por gang.
+
+**Caso D — Reparto en los tres niveles (`gang worker vector`).**
+
+```c
+#pragma acc parallel loop gang worker vector copyin(a[0:n], b[0:n]) copyout(c[0:n])
+for (int i = 0; i < n; i++)
+    c[i] = a[i] + b[i];
+```
+
+```text
+Gang 0
+├─ Worker 0
+│  ├─ T0: 0 → 2
+│  └─ T1: 1 → 3
+└─ Worker 1
+   ├─ T0: 4 → 6
+   └─ T1: 5 → 7
+
+Gang 1
+├─ Worker 0
+│  ├─ T0: 8 → 10
+│  └─ T1: 9 → 11
+└─ Worker 1
+   ├─ T0: 12 → 14
+   └─ T1: 13 → 15
+```
+
+Ahora utilizamos los tres niveles. Ocho lanes realizan dos iteraciones cada una. Cada fila es una secuencia de iteraciones ejecutadas por una lane; las filas pueden progresar en paralelo, sin exigir que todas se ejecuten simultáneamente.
+
+**Comparación matemática.** En este modelo de reparto equilibrado, sea $p$ el número de lanes utilizadas para distribuir el bucle:
+
+| Cláusulas | Lanes utilizadas $p$ | Ejemplo $G=W=V=2$ | Iteraciones por lane ($n=16$) |
+|---|---:|---:|---:|
+| `gang` | $G$ | 2 | 8 |
+| `gang worker` | $GW$ | 4 | 4 |
+| `gang vector` | $GV$ | 4 | 4 |
+| `gang worker vector` | $GWV$ | 8 | 2 |
+
+La tabla supone que se utilizan los tamaños elegidos y hay trabajo suficiente. Si $n$ no es múltiplo de $p$, un reparto equilibrado asignaría $\lfloor n/p\rfloor$ o $\lceil n/p\rceil$ iteraciones a cada lane. Si $n<p$, algunas lanes no tienen trabajo. Si $n>p$, algunas realizan varias iteraciones. No se garantiza esa política concreta; la condición fundamental es que cada iteración del bucle paralelo se ejecute una vez. Véase [9.2.4](#924-y-si-el-vector-tiene-más-de-cuatro-elementos).
+
+**¿Para qué sirve la jerarquía? Bucles anidados.** Podemos utilizar un nivel diferente para cada índice de una matriz tridimensional. Supongamos que `A` es un array 3D de dimensiones conocidas, presente en GPU, y que todas las escrituras son independientes.
+
+```c
+#pragma acc parallel
+{
+    #pragma acc loop gang
+    for (int i = 0; i < 2; i++) {
+        #pragma acc loop worker
+        for (int j = 0; j < 2; j++) {
+            #pragma acc loop vector
+            for (int k = 0; k < 2; k++) {
+                A[i][j][k] = 4*i + 2*j + k;
+            }
+        }
+    }
+}
+```
+
+```text
+Gang 0 → i=0                    Gang 1 → i=1
+├─ Worker 0 → j=0               ├─ Worker 0 → j=0
+│  ├─ T0 → A[0][0][0]=0         │  ├─ T0 → A[1][0][0]=4
+│  └─ T1 → A[0][0][1]=1         │  └─ T1 → A[1][0][1]=5
+└─ Worker 1 → j=1               └─ Worker 1 → j=1
+   ├─ T0 → A[0][1][0]=2            ├─ T0 → A[1][1][0]=6
+   └─ T1 → A[0][1][1]=3            └─ T1 → A[1][1][1]=7
+```
+
+Aquí, gang reparte el índice `i`, worker reparte `j` dentro del trabajo de cada gang y vector reparte `k` dentro del trabajo de cada worker. Si las dimensiones son mayores, cada nivel puede recibir varios índices. No es obligatorio escribir tres bucles: como vimos en los casos anteriores, un único bucle también puede distribuirse en varios niveles.
+
+#### Qué ocurre si escribimos simplemente `parallel loop`
+
+```c
+#pragma acc parallel loop copyin(a[0:n], b[0:n]) copyout(c[0:n])
+for (int i = 0; i < n; i++)
+    c[i] = a[i] + b[i];
+```
+
+Sin indicar los niveles explícitamente, el compilador selecciona el reparto. En NVIDIA es habitual utilizar `gang vector`. No hay que indicar un número de threads igual al número de iteraciones: el compilador genera el código necesario para distribuir todo el bucle.
+
+También podemos escribir `parallel` y `loop` por separado:
+
+```c
+#pragma acc parallel copyin(a[0:n], b[0:n]) copyout(c[0:n])
+{
+    #pragma acc loop
+    for (int i = 0; i < n; i++) c[i] = a[i] + b[i];
+}
+```
+
+Para controlar la configuración, se pueden solicitar tamaños mediante las cláusulas `num_gangs`, `num_workers` y `vector_length`:
+
+```c
+#pragma acc parallel loop gang vector num_gangs(4) num_workers(1) \
+    vector_length(32) copyin(a[0:n], b[0:n]) copyout(c[0:n])
+for (int i = 0; i < n; i++) c[i] = a[i] + b[i];
+```
+
+En un mapeo NVIDIA simple: cuatro gangs, un worker por gang y 32 lanes por worker equivalen aproximadamente a cuatro blocks de 32 threads. Si $n=1000$, las 128 lanes deben repartirse las 1000 iteraciones; no se calculan sólo las primeras 128. Los tamaños efectivos dependen del compilador y del dispositivo.
+
+**Cómo comprobar el reparto elegido:** compilar `suma.c` (véase [10.1](#101-modelo-de-programación)) con:
+
+```bash
+nvc -acc=gpu -Minfo=all suma.c -o suma
+```
+
+El informe permite identificar los niveles de paralelismo generados y, cuando se muestran, sus tamaños. No ajustar los parámetros hasta que la versión básica funcione correctamente. Véase [10.5](#105-compilación-y-verificación).
+
+**Resumen:** `parallel` establece la región de cálculo; `loop` reparte iteraciones; `gang`, `worker` y `vector` indican a qué niveles se reparte el trabajo. Una lane existente no necesariamente realiza trabajo útil. Si se necesita una región completamente secuencial en GPU, OpenACC dispone de `acc serial` (un gang, un worker y una vector lane).
+
+*Referencia técnica complementaria: [OpenACC API 3.3](https://openacc.org/sites/default/files/inline-images/Specification/OpenACC-3.3-final.pdf), secciones 1.2, 2.5.1, 2.5.2 y 2.9. Los tamaños y repartos dibujados son ejemplos didácticos, no resultados medidos del compilador.*
 
 #### `kernels`: dejar que el compilador analice
 
