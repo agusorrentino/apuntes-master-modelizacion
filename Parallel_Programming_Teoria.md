@@ -1995,7 +1995,7 @@ Guardar como `dos_bucles.c`; compilar con `nvc -acc=gpu dos_bucles.c -o dos_bucl
 
 El código sigue escribiendo `a`, `b`, `c`, pero el código GPU utiliza las copias de GPU. La biblioteca de OpenACC mantiene esa asociación automáticamente. **`data` no ejecuta el cálculo:** prepara la memoria y establece cuándo se devolverán los resultados.
 
-**(4) Primer `parallel loop`.** El host lanza un kernel que lee `a_D` y `b_D` y escribe `c_D`. Las cuatro iteraciones son independientes. En el dibujo, cada flecha representa una iteración, no necesariamente un thread distinto.
+**(4) Primer `parallel loop`.** El host lanza un kernel que lee `a_D` y `b_D` y escribe `c_D`. Las cuatro iteraciones son independie
 
 ```text
   VRAM       i=0   i=1   i=2   i=3
@@ -2007,6 +2007,82 @@ El código sigue escribiendo `a`, `b`, `c`, pero el código GPU utiliza las copi
 
   RAM: c_H sigue [?,?,?,?] (no se ha copiado la salida).
 ```
+
+La directiva contiene dos componentes:
+
+- `parallel`: indica que el cálculo debe ejecutarse en una región paralela del dispositivo (GPU).
+- `loop`: indica que las iteraciones del `for` deben distribuirse entre las unidades de ejecución de esa región.
+
+El programador garantiza que las iteraciones pueden ejecutarse en paralelo. El compilador genera el kernel y, junto con el runtime de OpenACC, determina cómo distribuir las iteraciones.
+
+**Caso A — Cuatro iteraciones y cuatro threads.**
+
+Un posible reparto es:
+
+```text
+CPU
+ │
+ │ #pragma acc parallel loop
+ ▼
+GPU
+ ├── Thread 0 → i=0 → c[0] = a[0] + b[0]
+ ├── Thread 1 → i=1 → c[1] = a[1] + b[1]
+ ├── Thread 2 → i=2 → c[2] = a[2] + b[2]
+ └── Thread 3 → i=3 → c[3] = a[3] + b[3]
+```
+
+Cada thread calcula un elemento del vector.
+
+**Caso B — Diez iteraciones y cuatro threads.**
+
+Un posible reparto sería:
+
+```text
+                    Tiempo →
+Thread 0       c[0] → c[4] → c[8]
+Thread 1       c[1] → c[5] → c[9]
+Thread 2       c[2] → c[6]
+Thread 3       c[3] → c[7]
+```
+
+Cada thread ejecuta varias iteraciones secuencialmente, mientras que los distintos threads pueden trabajar en paralelo.
+
+Este reparto es ilustrativo: OpenACC no garantiza exactamente esta distribución.
+
+**Caso C — Más threads lanzados que recursos físicos disponibles.**
+
+La GPU no necesita disponer de una unidad física de cálculo por cada thread lanzado. Puede ejecutar unos grupos de threads y, posteriormente, otros, reutilizando los recursos físicos.
+
+Por tanto, debemos distinguir tres cantidades:
+
+| Magnitud | Significado |
+|---|---|
+| $n$ | Número de iteraciones del `for`. |
+| $p$ | Número de threads GPU lanzados. |
+| $q$ | Número de unidades físicas de cálculo disponibles. |
+
+No es necesario que estas tres cantidades sean iguales.
+
+**Comparación con OpenMP y CUDA:**
+
+```c
+// OpenMP: reparto automático entre threads CPU
+#pragma omp parallel for
+for (int i = 0; i < n; i++)
+    c[i] = a[i] + b[i];
+
+// OpenACC: reparto automático en el dispositivo
+#pragma acc parallel loop
+for (int i = 0; i < n; i++)
+    c[i] = a[i] + b[i];
+```
+
+En CUDA, en cambio, debemos programar explícitamente ese reparto mediante los índices de los threads y, si es necesario, un bucle interno al kernel (véase [9.2.4](#924-y-si-el-vector-tiene-más-de-cuatro-elementos)).
+
+En OpenACC podemos influir sobre el número y la organización de las unidades de ejecución mediante las cláusulas `num_gangs`, `num_workers` y `vector_length`, que estudiaremos en [10.2](#102-compute-constructs-parallel-y-kernels).
+
+Si no especificamos estas cláusulas, dejamos que la implementación elija la configuración.
+
 
 **(5) Segundo `parallel loop`.** El primero ya terminó (no usamos `async`). Lanzamos otro kernel que utiliza el mismo `c_D`, sin volver a reservarlo ni copiarlo desde RAM. Multiplica cada componente por dos.
 
