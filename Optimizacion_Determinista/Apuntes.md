@@ -548,7 +548,7 @@ En [mínimos cuadrados](#273-ecuaciones-normales-y-solución), la condición $\n
 
 ### 3.1. Iteraciones y existencia de solución
 
-La primera pregunta al construir una sucesión de aproximaciones es si [existe un punto](#24-valor-óptimo-solución-y-optimalidad-local) al que merezca la pena converger y si los iterados pueden permanecer en una región adecuada. Los [conjuntos de subnivel](#22-subniveles-y-epígrafo) introducidos en el [capítulo 2](#2-introducción) dan una respuesta parcial: si hacemos disminuir el coste, no abandonamos el subnivel inicial.
+La primera pregunta al construir una sucesión de aproximaciones es si [existe una solución](#24-valor-óptimo-solución-y-optimalidad-local) y si los iterados pueden permanecer en una región adecuada. Los [conjuntos de subnivel](#22-subniveles-y-epígrafo) introducidos en el [capítulo 2](#2-introducción) son útiles para estudiar esta cuestión: si en cada iteración disminuye el valor de la función objetivo $f$, todos los iterados permanecen en el subnivel inicial $S_{f(x_0)}=\{x:f(x)\leq f(x_0)\}$.
 
 Un **método iterativo** genera una sucesión $x_0,x_1,\ldots$ con el objetivo de aproximar una solución. Cada $x_k$ es un iterado y $x_0$ es el punto inicial. Un [criterio de parada](#45-criterios-de-parada-y-lectura-de-resultados) es una condición que determina cuándo finalizar las iteraciones.
 
@@ -593,19 +593,19 @@ Con error inicial $10^{-1}$, una relación lineal exacta $e_{k+1}=0.1e_k$ produc
 
 *Figura 15. Comparación teórica de sucesiones de error con $e_0=0.1$, no de tiempos de ejecución. La escala vertical es logarítmica.*
 
-**Observación.** Con una sucesión de error $e_k=1/(k+1)$, el cociente tiende a 1; para $e_k=0.7^k$ es 0.7; para $e_k=e_0^{2^k}$ es cuadrático. La convergencia de orden $q=4$ se llama cuártica. En particular, permanecer en el subnivel compacto de la sección anterior no demuestra que los puntos de acumulación sean óptimos: el orden de convergencia solo puede estudiarse una vez establecida la convergencia al límite de interés.
-
-La definición general del cociente admite $C\ge0$; exigir $C>0$ permite identificar el orden exacto. Los casos con $C=0$ pueden indicar un orden superior.
+**Observación.** Las tasas de convergencia describen cómo disminuye el error de una sucesión que converge. No son, por sí mismas, una demostración de que el algoritmo converja a un mínimo.
 
 ---
 
 ### 3.3. Dirección de descenso y esquema general
 
-Buscamos ahora una regla concreta para generar iterados. Desde el punto actual podemos movernos en muchas direcciones y recorrer distancias diferentes. Si conseguimos elegir una dirección y una longitud que reduzcan el coste, obtenemos un método de descenso; estas dos decisiones pueden estudiarse por separado.
+Buscamos ahora una regla concreta para generar iterados. Desde el punto actual $x_k$ debemos decidir en qué dirección desplazarnos y cuánto avanzar en ella para disminuir el valor de la función objetivo $f$. Estas dos decisiones pueden estudiarse por separado.
 
-En cada iteración elegimos un vector de búsqueda $d_k$ y un tamaño de paso $t_k>0$. El esquema general es
+En cada iteración elegimos un vector de búsqueda no nulo $d_k$ (que determina la dirección y el sentido del desplazamiento) y un tamaño de paso $t_k>0$ (que escala ese vector). El esquema general es
 
 $$\boxed{x_{k+1}=x_k+t_kd_k,\qquad t_k>0.}$$
+
+El desplazamiento efectivo es $t_kd_k$ y su longitud euclídea es $t_k\|d_k\|_2$. Solo cuando $d_k$ es unitario coincide esa longitud con $t_k$.
 
 En sentido amplio, una **dirección de descenso** es un vector $d\neq0$ para el que existe algún $t>0$ tal que $f(x+td)<f(x)$. Si $f$ es diferenciable, la **[derivada direccional](#261-herramientas-de-cálculo-para-estudiar-la-optimalidad)** es $D_df(x)=\lim_{t\to0^+}[f(x+td)-f(x)]/t=\nabla f(x)^Td$. Una condición suficiente de descenso local de primer orden es
 
@@ -613,31 +613,81 @@ $$\boxed{\nabla f(x)^Td<0.}$$
 
 En efecto, por Taylor de primer orden, $f(x+td)=f(x)+t\nabla f(x)^Td+o(t)$. Si el término lineal es negativo, hay descenso para todo $t>0$ suficientemente pequeño. La condición es suficiente, no necesaria para la definición amplia: en $f(x)=-x^2$, $x=0$, hay descenso aunque el gradiente sea cero.
 
-Los métodos de descenso separan dos decisiones: dirección $d_k$ y longitud $t_k$. No encontrar una dirección mediante un algoritmo particular no demuestra optimalidad global.
+El gradiente $\nabla f(x)$ apunta en la dirección de máximo crecimiento local de $f$ por unidad de distancia euclídea. Si $\nabla f(x)\neq0$, una elección natural es tomar su opuesto, $d=-\nabla f(x)$, porque
+
+$$\nabla f(x)^T(-\nabla f(x))=-\|\nabla f(x)\|_2^2<0.$$
+
+Este producto escalar negativo garantiza el descenso para pasos positivos suficientemente pequeños. No obstante, también podemos elegir otras direcciones que satisfagan la misma desigualdad. No encontrar una dirección mediante un algoritmo particular no demuestra optimalidad global.
 
 <img src="figures/27_direcciones.svg" alt="Figura 16. direcciones" width="440">
 
-*Figura 16. En la cuadrática $f(x,y)=\tfrac12(x^2+2y^2)$, el gradiente apunta en dirección de crecimiento; su opuesto y la flecha violeta tienen producto escalar negativo con el gradiente.*
+*Figura 16. Curvas de nivel de $f(x,y)=\tfrac12(x^2+2y^2)$. El gradiente apunta hacia valores crecientes de $f$. Tanto el gradiente negativo como la dirección oblicua representada por la flecha violeta forman un ángulo obtuso con el gradiente y, por tanto, son direcciones de descenso de primer orden.*
 
-**Algoritmo general.** Elegir $x_0$; determinar $d_k$; elegir $t_k>0$ que disminuya el coste; actualizar $x_{k+1}=x_k+t_kd_k$; repetir hasta satisfacer un [criterio de parada](#45-criterios-de-parada-y-lectura-de-resultados). Con la definición amplia de descenso, no existe ninguna dirección de descenso si y solo si $x$ es minimizador global: si hubiera $y$ con $f(y)<f(x)$, elegir $d=y-x$ y $t=1$. Esto no implica que un algoritmo de búsqueda local sea capaz de encontrar esa dirección.
+**Ejemplo.** Para la función de la figura,
+
+$$f(x,y)=\frac12(x^2+2y^2),\qquad \nabla f(x,y)=\begin{pmatrix}x\\2y\end{pmatrix}.$$
+
+Tomemos, para hacer las cuentas, el punto $x_k=(1,1)^T$. En él, $f(x_k)=3/2$ y el gradiente es $g_k=(1,2)^T$. Consideremos tres posibles direcciones:
+
+| Dirección $d$ | Producto escalar $g_k^Td$ | Interpretación |
+|---|---:|---|
+| $(1,2)^T$ (gradiente) | $5$ | Ascenso local |
+| $(-1,-2)^T$ (gradiente negativo) | $-5$ | Descenso local |
+| $(1,-1)^T$ (otra dirección) | $-1$ | Descenso local |
+
+La tercera dirección también produce descenso, aunque una de sus componentes sea positiva. Lo comprobamos, por ejemplo, tomando $t=0.1$:
+
+$$x_k+td=\begin{pmatrix}1\\1\end{pmatrix}+0.1\begin{pmatrix}1\\-1\end{pmatrix}=\begin{pmatrix}1.1\\0.9\end{pmatrix},$$
+
+$$f(1.1,0.9)=1.415<1.5=f(1,1).$$
+
+La finalidad de la figura es mostrar que **el gradiente negativo es una posible dirección de descenso, pero no la única**. Para un gradiente no nulo, cualquier dirección que forme con él un ángulo superior a $90^\circ$ satisface $\nabla f(x)^Td<0$ y garantiza que $f$ disminuya si el paso positivo es suficientemente pequeño. La condición no exige que $d$ sea exactamente $-\nabla f(x)$. En el [apartado 3.7](#37-gradient-descent-y-steepest-descent) estudiaremos el método que elige precisamente esa dirección.
+
+**Algoritmo general.** Elegir $x_0$; determinar $d_k$; elegir $t_k>0$ de modo que $f(x_k+t_kd_k)<f(x_k)$; actualizar $x_{k+1}=x_k+t_kd_k$; repetir hasta satisfacer un [criterio de parada](#45-criterios-de-parada-y-lectura-de-resultados). Con la definición amplia de descenso, no existe ninguna dirección de descenso si y solo si $x$ es minimizador global: si hubiera $y$ con $f(y)<f(x)$, elegir $d=y-x$ y $t=1$. Esto no implica que un algoritmo de búsqueda local sea capaz de encontrar esa dirección.
 
 ---
 
 ### 3.4. Exact line search
 
-Supongamos que ya hemos elegido una [dirección que permite disminuir el coste](#33-dirección-de-descenso-y-esquema-general). La elección ideal del paso consiste en minimizar el objetivo sobre el rayo que parte del iterado actual. El problema original de $n$ variables se reduce así, temporalmente, a uno de una sola variable.
+Supongamos que estamos en el iterado $x_k$ y ya hemos elegido una [dirección de descenso](#33-dirección-de-descenso-y-esquema-general) $d_k$. Nos falta decidir cuánto avanzar en esa dirección, es decir, determinar el tamaño de paso $t_k$ en la actualización
 
-En la **búsqueda lineal exacta** (*exact line search*), dada $d_k$, se resuelve el problema unidimensional
+$$x_{k+1}=x_k+t_kd_k.$$
 
-$$t_k\in\operatorname*{argmin}_{t\geq0} f(x_k+td_k).$$
+Al variar $t\geq0$, los puntos $x_k+td_k$ recorren una semirrecta que comienza en $x_k$ y sigue la dirección y el sentido de $d_k$. Queremos encontrar, entre todos esos puntos, aquel en el que la función objetivo $f$ toma su menor valor. Para ello definimos una función de una sola variable:
 
-Si el mínimo existe, se elige el mejor paso a lo largo del rayo. Puede ser costoso resolverlo exactamente en cada iteración.
+$$\phi_k(t)=f(x_k+td_k),\qquad t\geq0.$$
+
+Aunque $f$ dependa de $n$ variables, en esta búsqueda $x_k$ y $d_k$ están fijados. La única variable que podemos modificar es $t$.
+
+En la **búsqueda lineal exacta** (*exact line search*), elegimos un tamaño de paso que minimice esta función escalar:
+
+$$t_k\in\operatorname*{argmin}_{t\geq0} \phi_k(t)=\operatorname*{argmin}_{t\geq0} f(x_k+td_k).$$
+
+La notación $\arg\min$, introducida en el [apartado 2.4](#24-valor-óptimo-solución-y-optimalidad-local), representa el **conjunto de valores de $t$ que minimizan la función**. Por tanto, $t_k\in\arg\min$ significa que elegimos uno de esos valores. De manera equivalente,
+
+$$f(x_k+t_kd_k)\leq f(x_k+td_k),\qquad \forall t\geq0.$$
+
+La diferencia entre $\min$ y $\arg\min$ es que $\min$ proporciona el menor valor de la función, mientras que $\arg\min$ proporciona los argumentos en los que se alcanza ese valor. Si el minimizador es único, el conjunto $\arg\min$ contiene un único elemento; si hay varios, podemos elegir cualquiera de ellos.
+
+**Ejemplo.** Continuemos con la función y el punto del apartado anterior: $f(x,y)=\tfrac12(x^2+2y^2)$, $x_k=(1,1)^T$ y $d_k=(1,-1)^T$. Entonces
+
+$$\phi_k(t)=f(1+t,1-t)=\frac12\big[(1+t)^2+2(1-t)^2\big]=\frac32-t+\frac32t^2.$$
+
+Buscamos el mínimo de esta función para $t\geq0$. Como $\phi_k'(t)=-1+3t$ y $\phi_k''(t)=3>0$, el minimizador es $t=1/3$. Así,
+
+$$\operatorname*{argmin}_{t\geq0}\phi_k(t)=\left\{\frac13\right\},\qquad t_k=\frac13.$$
+
+El nuevo iterado es
+
+$$x_{k+1}=\begin{pmatrix}1\\1\end{pmatrix}+\frac13\begin{pmatrix}1\\-1\end{pmatrix}=\begin{pmatrix}4/3\\2/3\end{pmatrix}.$$
+
+El valor de la función disminuye de $3/2$ a $4/3$. Este es el mejor paso **en la dirección elegida**, no necesariamente el que nos lleva directamente al mínimo global de $f$. En general, encontrar exactamente ese paso en cada iteración puede ser computacionalmente costoso.
 
 <img src="figures/28_exact_line_search.svg" alt="Figura 17. exact line search" width="550">
 
-*Figura 17. Se minimiza $\phi(t)=f(x_k+td_k)$ sobre $t\geq0$. En la función ilustrativa $\phi(t)=(t-0.7)^2+1$ el paso óptimo es 0.7.*
+*Figura 17. Otro ejemplo, ahora directamente en una variable: para $\phi(t)=(t-0.7)^2+1$ con $t\geq0$, el conjunto de minimizadores es $\arg\min\phi=\{0.7\}$, el paso elegido es $t_k=0.7$ y el valor mínimo es $1$.*
 
-Si el dominio no es todo el espacio, el candidato también debe pertenecer a $\operatorname{dom} f$. La búsqueda exacta resulta especialmente útil cuando el subproblema escalar es barato.
+Si el dominio de $f$ no es todo el espacio, solo se consideran los valores de $t\geq0$ para los que $x_k+td_k\in\operatorname{dom} f$. La búsqueda exacta resulta especialmente útil cuando el subproblema escalar tiene un mínimo alcanzado y puede resolverse con poco esfuerzo computacional.
 
 ---
 
@@ -649,14 +699,34 @@ La [búsqueda exacta](#34-exact-line-search) puede obligarnos a resolver un subp
 
 $$\boxed{f(x_k+t_kd_k)\leq f(x_k)+\alpha t_k g_k^Td_k},\qquad 0<\alpha<1.$$
 
+**Intuición de la condición de Armijo.** Por Taylor de primer orden,
+
+$$f(x_k+t_kd_k)\approx f(x_k)+t_kg_k^Td_k.$$
+
+Como $g_k^Td_k<0$, la cantidad $-t_kg_k^Td_k$ representa la disminución predicha por la aproximación lineal.
+
+Dado que esta aproximación no tiene en cuenta la curvatura de la función, exigimos únicamente una fracción $\alpha\in(0,1)$ de dicha disminución. Reordenando la condición de Armijo:
+
+$$\underbrace{f(x_k)-f(x_k+t_kd_k)}_{\text{disminución real}}\geq\alpha\underbrace{(-t_kg_k^Td_k)}_{\text{disminución predicha}}.$$
+
+Así, Armijo no acepta cualquier disminución, sino una **disminución suficientemente grande respecto a la predicción de Taylor**. Cuanto mayor sea $\alpha$, más exigente será la condición.
 **Algoritmo (backtracking line search).** Se comienza con $t=1$ y se reduce multiplicativamente mediante $t\leftarrow\beta t$, con $0<\beta<1$, hasta satisfacer Armijo.
 
 ```text
-Calcular g y una dirección d tal que gᵀd < 0
- t = 1
- mientras f(x + t*d) > f(x) + alpha*t*gᵀd:
-     t = beta*t
- x = x + t*d
+INPUT: x, α ∈ (0,1), β ∈ (0,1)
+
+g ← ∇f(x)
+Elegir d tal que gᵀd < 0
+
+t ← 1
+
+WHILE f(x + t·d) > f(x) + α·t·gᵀd DO
+    t ← β·t
+END WHILE
+
+x ← x + t·d
+
+RETURN x
 ```
 
 $\alpha$ regula la disminución exigida respecto a la predicción lineal y $\beta$ el factor de reducción. En los ejemplos usaremos $\alpha=0.25$, $\beta=0.5$.
