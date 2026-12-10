@@ -3634,212 +3634,838 @@ Para la práctica, el `run.sh` original compila `laplace.c` con `nvc -acc=gpu la
 
 [↑ Índice](#índice) · [11.1 Modelo](#111-modelo) · [11.2 Identificar el trabajo de cada thread](#112-identificar-el-trabajo-de-cada-thread) · [11.3 Reserva y transferencia de memoria](#113-reserva-y-transferencia-de-memoria) · [11.4 Cooperación y sincronización](#114-cooperación-y-sincronización) · [11.5 Reducción en CUDA](#115-reducción-en-cuda) · [11.6 El algoritmo importa](#116-el-algoritmo-importa)
 
+*Fuentes de partida: `07gpu/CUDA.pdf`, pp. 4–34; `07gpu/Laplace - recommendations.pdf`, pp. 6–7; `07gpu/fire-gpu/Assignment_CUDA_firesim.pdf`, según el capítulo original. Los ejemplos desarrollados, las explicaciones de sintaxis y los diagramas adicionales son elaboraciones didácticas.*
 
-*Fuente: `07gpu/CUDA.pdf`, pp. 4–34; `07gpu/Laplace - recommendations.pdf`, pp. 6–7; `07gpu/fire-gpu/Assignment_CUDA_firesim.pdf`.*
+En el capítulo anterior vimos que, con OpenACC, podíamos tomar un bucle escrito en C y pedirle al compilador que lo ejecutara en la GPU. CUDA nos permite realizar el mismo cálculo, pero tomando nosotros las decisiones que antes delegábamos: qué código se ejecuta en GPU, cuántos threads lanzamos, qué elemento calcula cada uno, dónde se almacenan los datos y cómo se coordinan los threads cuando necesitan cooperar.
+
+Para entenderlo vamos a construir progresivamente un programa. Primero sumaremos dos vectores, un problema en el que cada elemento de salida se puede calcular de manera independiente. Después intentaremos sumar los elementos del vector resultante. Este segundo problema nos obligará a entender la memoria compartida, la sincronización y la reducción entre bloques. Finalmente veremos por qué la elección del algoritmo condiciona el rendimiento de la GPU.
 
 ### 11.1. Modelo
 
 > **Conecta con:** [9.2 host y device](#92-host-y-device) · [9.3 jerarquía de ejecución](#93-thread-warp-block-y-grid) · [9.4 espacios de memoria](#94-jerarquía-de-memoria-de-gpu) · [10.1 contraste con OpenACC](#101-modelo-de-programación) · [↑ Índice](#índice)
 
-**Esquema visual — Quién invoca y quién ejecuta las funciones CUDA.**
+#### Del bucle de C al kernel de CUDA
 
-```text
-HOST (CPU)                     DEVICE (GPU)
-main / __host__ ── <<<grid,block>>> ──→ __global__ kernel
-                                          │ cada thread
-                                          └─→ __device__ auxiliar
-                     retorno al host / sincronización cuando corresponda
+CUDA (*Compute Unified Device Architecture*) es la plataforma y modelo de programación de NVIDIA para realizar cálculos en GPU. Utilizaremos CUDA C++, es decir, C++ con extensiones específicas para programar el dispositivo. Muchas de las construcciones de C que ya conocemos, como `for`, `if`, punteros y arrays, siguen siendo válidas.
+
+Supongamos que queremos calcular, dados dos vectores $a,b\in\mathbb{R}^n$,
+
+$$c_i=a_i+b_i,\qquad i=0,\ldots,n-1.$$
+
+En C secuencial escribiríamos:
+
+```c
+for (int i = 0; i < n; i++) {
+    c[i] = a[i] + b[i];
+}
 ```
 
+La CPU va recorriendo el vector y calculando cada componente. En OpenACC añadíamos `#pragma acc parallel loop` delante del mismo bucle para que el compilador generara el código de GPU y repartiera las iteraciones. En CUDA cambiamos de perspectiva: en vez de escribir lo que hace el programa al recorrer todo el vector, escribimos qué tiene que hacer **un thread individual**.
 
-CUDA (*Compute Unified [Device](#92-host-y-device) Architecture*) define un modelo de computación heterogénea, estructura de ejecución/memoria e interfaz de programación para GPU NVIDIA. En lugar de depender de una directiva que transforme un bucle, el programador escribe explícitamente el kernel y la configuración de lanzamiento.
+Por ahora supongamos que tenemos cuatro elementos y que utilizaremos un único bloque de cuatro threads:
 
-| Calificador de función | Llamada habitual | Ejecución |
+```cuda
+__global__ void sumar(const float *a, const float *b, float *c) {
+    int i = threadIdx.x;
+    c[i] = a[i] + b[i];
+}
+```
+
+Si estamos acostumbrados a C, esta función plantea varias preguntas: ¿qué es `__global__`?, ¿de dónde sale `threadIdx.x`?, ¿por qué ya no hay un `for`? Empecemos por la primera, porque es la que determina dónde se ejecuta todo lo demás.
+
+#### Qué significa exactamente `__global__`
+
+En un programa C ordinario, cuando `main()` llama a una función, esa función se ejecuta en la CPU. En CUDA necesitamos distinguir funciones que ejecuta la CPU de funciones que ejecuta la GPU. Para ello se utilizan **calificadores de funciones** (*function execution space specifiers*), que el compilador CUDA reconoce.
+
+| Calificador | Quién puede invocar la función en el modelo básico | Dónde se ejecuta |
 |---|---|---|
-| `__global__` | host, lanzamiento con `<<<...>>>` | device |
-| `__device__` | device | device |
-| `__host__` | host | host |
+| `__host__` | CPU | CPU |
+| `__device__` | Un thread GPU | GPU |
+| `__global__` | CPU, mediante un lanzamiento | GPU, como kernel |
+| `__host__ __device__` | CPU o un thread GPU | En el procesador desde el que se llama, con versiones compiladas para ambos |
 
-`__global__` es un kernel, normalmente con retorno `void`. Los calificadores de variables `__device__`, `__shared__`, `__constant__` indican su espacio de memoria/alcance. Los parámetros de lanzamiento especifican número de bloques, threads por bloque y opcionalmente memoria shared dinámica y stream.
+Si no escribimos ningún calificador, una función ordinaria es `__host__` por defecto. Un kernel `__global__` debe tener tipo de retorno `void`. Existen mecanismos avanzados que permiten lanzar kernels desde GPU (*dynamic parallelism*), pero aquí estudiaremos el modelo habitual: el host lanza kernels al device.
+
+Volvamos a la declaración:
+
+```cuda
+__global__ void sumar(const float *a, const float *b, float *c)
+```
+
+Podemos leerla de izquierda a derecha. `__global__` le dice al compilador que `sumar` es un kernel ejecutable en GPU. `void` indica que no devuelve un valor mediante `return`. `sumar` es el nombre que hemos elegido. Los argumentos son punteros a los arrays; `const float *a` indica que no modificaremos los elementos a través de ese puntero, mientras que `float *c` permite escribir en el array de salida.
+
+**Un kernel es una función cuyo código se ejecuta una vez por cada thread lanzado.** Al declarar la función todavía no hemos creado ni lanzado ningún thread. Tampoco hemos reservado memoria de GPU. Sólo hemos definido qué instrucciones tendrá que ejecutar cada thread cuando se produzca el lanzamiento.
+
+La declaración `__global__` no debe confundirse con otros usos de la palabra *global*:
+
+- Una **variable global en C** se declara fuera de las funciones. Es una cuestión de ámbito y duración de una variable del lenguaje.
+- La **global memory** de CUDA es un espacio de memoria de GPU accesible por todos los bloques. Es una cuestión de almacenamiento y acceso a los datos.
+- El **índice global de un thread** es un número que construiremos para identificarlo dentro de todo el grid. Es una cuestión de reparto del trabajo.
+- `__global__` delante de una función indica que es un **kernel**. No indica dónde se almacenan sus variables, ni convierte los datos en variables globales, ni sincroniza a todos los threads.
+
+Son cuatro conceptos diferentes. En particular, podemos tener un kernel `__global__` con variables privadas por thread y con variables compartidas sólo dentro de un bloque.
+
+#### Cómo se lanza un kernel: `<<<...>>>`
+
+Desde `main()`, que sigue ejecutándose en CPU, escribimos:
+
+```cuda
+sumar<<<1, 4>>>(d_a, d_b, d_c);
+```
+
+La sintaxis tiene dos partes. Entre `<<<` y `>>>` especificamos la configuración de ejecución: aquí solicitamos un bloque con cuatro threads. Entre los paréntesis ordinarios pasamos los argumentos de la función. Los nombres `d_a`, `d_b` y `d_c` representan punteros a memoria de GPU; en [11.3](#113-reserva-y-transferencia-de-memoria) veremos cómo obtenerlos.
+
+La CPU no ejecuta el cuerpo de `sumar`. Ordena a la GPU que lance cuatro instancias de ejecución del mismo código. Cada thread tiene su propio estado y evalúa `threadIdx.x`, que CUDA proporciona automáticamente, con un valor distinto.
+
+```text
+                  HOST: CPU
+             main() ejecuta la orden
+             sumar<<<1,4>>>(...)
+                        │
+                        ▼
+                  DEVICE: GPU
+              Block 0 (4 threads)
+        ┌────────┬────────┬────────┬────────┐
+        │ T0     │ T1     │ T2     │ T3     │
+        │ i = 0  │ i = 1  │ i = 2  │ i = 3  │  variables privadas
+        └───┬────┴───┬────┴───┬────┴───┬────┘
+            ↓        ↓        ↓        ↓
+  a:      [ 2 ]    [ 3 ]    [ 1 ]    [ 4 ]
+            +        +        +        +
+  b:      [ 5 ]    [ 1 ]    [ 6 ]    [ 2 ]
+            ↓        ↓        ↓        ↓
+  c:      [ 7 ]    [ 4 ]    [ 7 ]    [ 6 ]
+           └──── arrays en global memory ───┘
+```
+
+Ahí está la razón por la que desaparece el `for`: las cuatro iteraciones que antes recorría la CPU ahora están representadas por cuatro threads. Todos ejecutan `c[i] = a[i] + b[i]`, pero cada uno tiene un `i` diferente. No son cuatro copias de los arrays; las direcciones que reciben apuntan a las mismas reservas de GPU.
+
+#### `__device__`: una función auxiliar utilizada dentro de un kernel
+
+Si quisiéramos separar la operación aritmética en otra función, podríamos escribir:
+
+```cuda
+__device__ float sumar_dos(float x, float y) {
+    return x + y;
+}
+
+__global__ void sumar(const float *a, const float *b, float *c) {
+    int i = threadIdx.x;
+    c[i] = sumar_dos(a[i], b[i]);
+}
+```
+
+A diferencia de `sumar`, `sumar_dos` no es un kernel. Es una función auxiliar que cada thread GPU llama de manera ordinaria y que puede devolver un `float`. No lanza más threads ni necesita `<<<...>>>`.
+
+```text
+CPU: main() ── sumar<<<1,4>>>(...) ──→ GPU
+                                         ├─ T0: sumar_dos(a[0], b[0])
+                                         ├─ T1: sumar_dos(a[1], b[1])
+                                         ├─ T2: sumar_dos(a[2], b[2])
+                                         └─ T3: sumar_dos(a[3], b[3])
+```
+
+Un kernel no devuelve el vector mediante `return`. En cambio, escribe el resultado en una zona de memoria de GPU que la CPU podrá recuperar posteriormente. Esto explica por qué los punteros son tan importantes en CUDA.
+
+Hasta ahora hemos supuesto un único bloque. Para trabajar con vectores grandes necesitaremos varios bloques, y aparece un problema: `threadIdx.x` sólo identifica al thread dentro de su propio bloque.
 
 ### 11.2. Identificar el trabajo de cada thread
 
 > **Conecta con:** [9.3 thread, warp, block, grid](#93-thread-warp-block-y-grid) · [2.4 índice row-major](#24-arrays-matrices-y-strings) · [5.1 iteraciones independientes](#51-dependencias-dentro-y-entre-iteraciones) · [12.2 coalescencia](#122-métricas-que-conviene-examinar) · [↑ Índice](#índice)
 
-**Esquema visual — Lanzamiento para n=10 elementos con 4 threads por bloque.**
+#### Del índice local al índice global
 
-```text
-gridDim.x=3, blockDim.x=4, n=10
-               Block 0       Block 1       Block 2
-threadIdx.x    0 1 2 3       0 1 2 3       0 1  2  3
-índice i       0 1 2 3       4 5 6 7       8 9 10 11
-if (i<n)       ✓ ✓ ✓ ✓       ✓ ✓ ✓ ✓       ✓ ✓  ×  ×
-
-Caso 2D: blockIdx elige un tile; threadIdx elige la celda del tile.
-row = by*dy+ty, col = bx*dx+tx; index = row*m+col.
-```
-
-
-En una dimensión:
-
-$$i=\texttt{blockIdx.x}\,\texttt{blockDim.x}+\texttt{threadIdx.x}.$$
-
-`gridDim` da el número de bloques en cada dimensión; `blockDim`, threads por bloque; `blockIdx` y `threadIdx`, los índices dentro de grid y block respectivamente.
-
-```text
-blockDim.x = 4, gridDim.x = 3
-Block 0        Block 1        Block 2
-local 0 1 2 3  local 0 1 2 3  local 0 1 2 3
-global0 1 2 3  global4 5 6 7  global8 9 10 11
-```
+Recordemos que un grid es el conjunto de bloques de un lanzamiento, y que un bloque es un grupo de threads que pueden cooperar. Supongamos que ahora tenemos 10 elementos y queremos lanzar 3 bloques de 4 threads:
 
 ```cuda
-__global__ void fill(int n, float x, float *a) {
-    int i=blockIdx.x*blockDim.x+threadIdx.x;
-    if(i<n) a[i]=x;
+sumar<<<3, 4>>>(/* argumentos */);
+```
+
+Son 12 threads lanzados. Sin embargo, dentro de **cada** bloque, `threadIdx.x` vuelve a empezar en cero. Si conserváramos `int i = threadIdx.x`, los tres bloques intentarían calcular las mismas cuatro posiciones del vector y dejarían las otras seis sin calcular.
+
+CUDA proporciona cuatro variables especiales, disponibles dentro del código GPU. No tenemos que declararlas ni pasarlas como argumentos:
+
+| Variable | Qué representa | En el lanzamiento `<<<3,4>>>` |
+|---|---|---|
+| `threadIdx.x` | Posición del thread dentro de su bloque | 0, 1, 2 o 3 |
+| `blockIdx.x` | Posición del bloque dentro del grid | 0, 1 o 2 |
+| `blockDim.x` | Número de threads por bloque en x | 4 |
+| `gridDim.x` | Número de bloques del grid en x | 3 |
+
+`Idx` viene de *index* (posición); `Dim`, de *dimension* (tamaño). `.x` selecciona la componente x. CUDA también permite componentes `.y` y `.z` para geometrías de dos y tres dimensiones.
+
+El truco consiste en asignar al bloque 0 las posiciones 0 a 3, al bloque 1 las posiciones 4 a 7 y al bloque 2 las posiciones 8 a 11. Si el bloque tiene $B$ threads, hay $bB$ posiciones antes del bloque de índice $b$. Sumando la posición local $t$ obtenemos:
+
+$$i=bB+t.$$
+
+En CUDA:
+
+```cuda
+int i = blockIdx.x * blockDim.x + threadIdx.x;
+```
+
+```text
+                    GRID: 3 blocks × 4 threads
+                   Block 0       Block 1       Block 2
+blockIdx.x             0             1             2
+threadIdx.x        0 1 2 3       0 1 2 3       0 1  2  3
+b * B              0 0 0 0       4 4 4 4       8 8  8  8
+índice global i    0 1 2 3       4 5 6 7       8 9 10 11
+```
+
+Por ejemplo, el thread de índice local 2 del bloque 1 obtiene `i = 1*4+2 = 6`. El thread de índice local 2 del bloque 2 obtiene `i = 2*4+2 = 10`. Aunque ambos tengan `threadIdx.x = 2`, son threads distintos.
+
+**CUDA no proporciona una variable llamada `globalIdx` para esta numeración.** `i` es una variable ordinaria, privada de cada thread, que calculamos nosotros. El significado de *global* aquí es que identifica una posición en todo el grid de este lanzamiento, no en la memoria ni entre distintos lanzamientos.
+
+#### Cuántos bloques necesitamos y por qué aparece `if (i < n)`
+
+En el ejemplo tenemos 10 elementos, pero hemos lanzado 12 threads. Los threads 10 y 11 no tienen un elemento válido. Si escribieran `c[10]` o `c[11]`, accederían fuera del array. Añadimos una condición:
+
+```cuda
+__global__ void sumar(int n, const float *a, const float *b, float *c) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) {
+        c[i] = a[i] + b[i];
+    }
 }
 ```
 
-Para lanzar suficiente trabajo:
+Los 12 threads ejecutan el cálculo de `i` y evalúan la condición, pero sólo los primeros 10 acceden a los vectores.
 
-$$n_{\rm blocks}=\left\lceil\frac{n}{n_{\rm threads/block}}\right\rceil.$$
+Si queremos asignar un elemento a cada thread, elegimos primero el tamaño del bloque $B$ y después calculamos el número de bloques $G$ necesario:
 
-En C/CUDA con enteros positivos: `(n+threads-1)/threads`. El `if(i<n)` evita acceso fuera del array cuando hay threads sobrantes. El ejemplo de vector de las slides no muestra siempre esta protección, necesaria para tamaños arbitrarios.
+$$G=\left\lceil\frac{n}{B}\right\rceil.$$
 
-Para una matriz de $n$ filas y $m$ columnas:
-
-```cuda
-int row=blockIdx.y*blockDim.y+threadIdx.y;
-int col=blockIdx.x*blockDim.x+threadIdx.x;
-if(row<n && col<m) out[row*m+col]=2*in[row*m+col];
-```
+En C, la división entre enteros trunca el resultado. Para enteros positivos podemos obtener el redondeo hacia arriba mediante `(n+B-1)/B` (suponiendo que la suma no desborde el tipo entero).
 
 ```cuda
-dim3 block(16,16);
-dim3 grid((m+15)/16,(n+15)/16);
-kernel<<<grid,block>>>(/* argumentos */);
+int B = 4;
+int G = (n + B - 1) / B;
+sumar<<<G, B>>>(n, d_a, d_b, d_c);
 ```
+
+Con `n=10`, obtenemos `G=13/4=3`. Con `n=1000` y `B=256`, necesitamos 4 bloques, es decir, 1024 threads. En los dos ejemplos el `if` protege los elementos sobrantes. En la práctica, tamaños como 128 o 256 son puntos de partida habituales; cuatro threads por bloque se utilizan aquí para poder visualizar el reparto. Un bloque no puede superar los límites del dispositivo (habitualmente 1024 threads en total), y un múltiplo del tamaño de warp, 32, suele aprovechar mejor las posiciones de ejecución. La configuración óptima debe medirse.
+
+Obsérvese que hemos definido cuántos threads **lanzamos**, no cuántos cores tiene la GPU. Podemos lanzar muchos más threads que unidades físicas de cálculo; el hardware va asignando los bloques a los recursos disponibles, como vimos en [9.3](#93-thread-warp-block-y-grid).
+
+#### Un thread también puede procesar varios elementos
+
+La fórmula anterior presupone un elemento por thread, pero no es una obligación de CUDA. Podemos conservar la misma identificación global y utilizar un bucle dentro del kernel. Es lo que llamábamos *grid-stride loop* en [9.2.4](#924-y-si-el-vector-tiene-más-de-cuatro-elementos).
+
+```cuda
+__global__ void sumar_stride(int n, const float *a,
+                             const float *b, float *c) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    int salto = gridDim.x * blockDim.x;
+    for (int j = i; j < n; j += salto) {
+        c[j] = a[j] + b[j];
+    }
+}
+```
+
+Si lanzamos sólo 4 threads para 10 elementos, el salto vale 4:
+
+```text
+T0: c[0] → c[4] → c[8]
+T1: c[1] → c[5] → c[9]
+T2: c[2] → c[6]
+T3: c[3] → c[7]
+```
+
+El bucle de cada thread es secuencial, pero los distintos threads pueden avanzar en paralelo. Todos los índices se cubren exactamente una vez. Así, en CUDA, el reparto del trabajo está determinado conjuntamente por la configuración de lanzamiento y por el código que escribimos dentro del kernel.
+
+#### De un vector a una matriz: grids y bloques bidimensionales
+
+Esta misma idea sirve para la matriz de Laplace. En lugar de identificar un elemento con un único índice `i`, resulta natural utilizar una fila y una columna. Podemos organizar tanto los bloques como sus threads en dos dimensiones.
+
+```cuda
+__global__ void duplicar_matriz(int n, int m,
+                                const float *in, float *out) {
+    int col = blockIdx.x * blockDim.x + threadIdx.x;
+    int row = blockIdx.y * blockDim.y + threadIdx.y;
+    if (row < n && col < m) {
+        out[row*m + col] = 2.0f * in[row*m + col];
+    }
+}
+```
+
+En el host elegimos la geometría con `dim3`, un tipo de CUDA que almacena hasta tres dimensiones; las componentes que no especificamos valen 1:
+
+```cuda
+dim3 block(16, 16);  // 16 columnas × 16 filas = 256 threads por bloque
+dim3 grid((m + 15) / 16, (n + 15) / 16);
+duplicar_matriz<<<grid, block>>>(n, m, d_in, d_out);
+```
+
+En este ejemplo, cada bloque cubre un rectángulo de la matriz. `blockIdx.x` selecciona el rectángulo horizontalmente, `blockIdx.y` verticalmente, y `threadIdx.x`, `threadIdx.y` seleccionan la posición dentro del rectángulo. Hemos elegido x para las columnas e y para las filas; es una convención de nuestro código, no una obligación de CUDA.
+
+Para visualizarlo usemos bloques de `dim3(3,2)` y una matriz de 5 filas y 7 columnas. Se necesitan `dim3(3,3)` bloques:
+
+```text
+           columnas →  0 1 2 | 3 4 5 | 6 · ·
+       filas
+         0             B(0,0) | B(1,0) | B(2,0)
+         1             B(0,0) | B(1,0) | B(2,0)
+                       -------+--------+-------
+         2             B(0,1) | B(1,1) | B(2,1)
+         3             B(0,1) | B(1,1) | B(2,1)
+                       -------+--------+-------
+         4             B(0,2) | B(1,2) | B(2,2)
+         ·                ·   |    ·   |   ·
+
+B(x,y): bloque responsable de la región.
+·: posición fuera de la matriz, que se descarta con el if.
+```
+
+Por ejemplo, el thread `(threadIdx.x,threadIdx.y)=(2,1)` del bloque `(1,0)` calcula `col=1*3+2=5` y `row=0*2+1=1`. Su índice lineal es `1*7+5=12`.
+
+¿Por qué `row*m+col` si hemos definido una geometría bidimensional? Porque `in` y `out` siguen siendo punteros a arrays lineales. El grid y los bloques organizan la **ejecución**; no transforman físicamente el almacenamiento de los datos. Como vimos en [2.4](#24-arrays-matrices-y-strings), una matriz de C almacenada por filas (*row-major*) sitúa los elementos consecutivos de una fila uno al lado del otro. Elegir x para las columnas también facilita los accesos contiguos de threads vecinos, cuestión que retomaremos al estudiar la coalescencia.
+
+Ya sabemos qué hará cada thread y cómo lanzar los suficientes. Falta resolver un detalle esencial: ¿de dónde vienen los punteros `d_a`, `d_b` y `d_c`?
 
 ### 11.3. Reserva y transferencia de memoria
 
 > **Conecta con:** [2.3 punteros](#23-punteros-y-paso-de-parámetros) · [2.4 malloc y tamaños en bytes](#24-arrays-matrices-y-strings) · [9.2 memoria host/device](#92-host-y-device) · [9.4 global memory](#94-jerarquía-de-memoria-de-gpu) · [10.3 copyin y copyout](#103-gestión-de-datos) · [7.5 finalización asíncrona](#75-comunicación-no-bloqueante) · [↑ Índice](#índice)
 
-**Esquema visual — Flujo de una operación CUDA sobre un array.**
+#### Dos memorias y dos conjuntos de punteros
 
-```text
-CPU: float *a                        GPU: float *d_a
-[ datos host ] ── cudaMemcpy H2D ──→ [ datos GPU ] ← cudaMalloc
-                                         │
-                                    kernel<<<...>>>
-                                         │
-[ resultado ] ←─ cudaMemcpy D2H ─── [ resultado ]
-                                         X cudaFree
- a y d_a son punteros a espacios distintos.
-```
-
+En el modelo de GPU discreta estudiado en la asignatura, la CPU y la GPU disponen de memorias físicamente distintas. Si en `main()` declaramos `float a[10]`, hemos creado un array en RAM del host. No hemos creado automáticamente una copia en GPU. Con el modelo de reservas y copias explícitas que estamos utilizando, necesitamos reservar espacio en GPU y transferir los valores antes de lanzar el kernel.
 
 ```cuda
-float *d_a;
-size_t bytes=(size_t)n*sizeof(float);
-cudaMalloc((void**)&d_a,bytes);
-cudaMemcpy(d_a,a,bytes,cudaMemcpyHostToDevice);
-fill<<<(n+255)/256,256>>>(n,2.0f,d_a);
-cudaMemcpy(a,d_a,bytes,cudaMemcpyDeviceToHost);
-cudaFree(d_a);
+float a[10];   // Array en RAM de CPU
+float *d_a;    // Variable puntero en CPU; todavía no apunta a una reserva válida
 ```
 
-`cudaMalloc` reserva memoria de [device](#92-host-y-device); `cudaMemcpy` transfiere un número de bytes y requiere dirección/tipo correctos (`HostToDevice`, `DeviceToHost`, `DeviceToDevice`). `cudaFree` libera memoria. Un puntero GPU no se desreferencia normalmente en código CPU. El lanzamiento del kernel es habitualmente asíncrono respecto al host; para medir/leer resultados es necesario esperar la finalización cuando corresponda (`cudaDeviceSynchronize` o las operaciones de sincronización/transferencia adecuadas). Comprobar errores CUDA de reserva, lanzamiento y ejecución. Compilación con `nvcc` para archivos `.cu`.
+`d_` es únicamente una convención de nombres para indicar *device*. No es una palabra reservada de CUDA. Aunque `d_a` sea una variable declarada en CPU, después de reservar memoria contendrá una dirección de GPU. Distinguir el puntero de la región a la que apunta es el mismo principio que vimos en [2.3](#23-punteros-y-paso-de-parámetros).
+
+Para reservar los diez floats en GPU usamos:
+
+```cuda
+size_t bytes = 10 * sizeof(float);
+cudaMalloc((void **)&d_a, bytes);
+```
+
+`sizeof(float)` suele valer 4 bytes, por lo que estamos solicitando 40 bytes. `size_t` es el tipo empleado para expresar tamaños de objetos en bytes. El primer argumento parece más extraño: `&d_a` es la dirección de la variable puntero, no la dirección a la que apunta. `cudaMalloc` necesita modificar esa variable para escribir en ella la dirección de la reserva que acaba de crear. El cast `(void **)` adapta el argumento a la interfaz genérica de la función. La dirección del puntero es de tipo `float **` antes del cast.
+
+```text
+ANTES de cudaMalloc:
+CPU RAM:  d_a [ sin dirección válida ]      GPU: sin reserva
+
+DESPUÉS de cudaMalloc((void **)&d_a,40):
+CPU RAM:  d_a [ dirección D ] ────────────→ GPU: [ ? ? ... ? ]
+                                                    40 bytes
+```
+
+`cudaMalloc` devuelve un código de estado (`cudaError_t`); no devuelve el puntero como lo hace `malloc` de C. El puntero se obtiene a través de `&d_a`. Además, la reserva no inicializa el contenido. Para copiar los datos usamos:
+
+```cuda
+cudaMemcpy(d_a, a, bytes, cudaMemcpyHostToDevice);
+```
+
+Los argumentos son, en ese orden, destino, origen, número de bytes y dirección de transferencia. La operación conserva el array original de CPU. Si posteriormente modificamos la copia de GPU, la de CPU no se actualiza por sí sola en este modelo.
+
+```cuda
+cudaMemcpy(a, d_a, bytes, cudaMemcpyDeviceToHost);  // GPU → CPU
+cudaMemcpy(d_b, d_a, bytes, cudaMemcpyDeviceToDevice); // GPU → GPU
+cudaFree(d_a); // libera la reserva de GPU; no el array a de CPU
+```
+
+En el segundo ejemplo se presupone que `d_b` ya apunta a una reserva válida con capacidad suficiente. No debemos desreferenciar en CPU un puntero devuelto por `cudaMalloc` como si apuntara a RAM ordinaria; utilizamos las funciones CUDA para copiar sus datos. Existen otros modelos, como la memoria gestionada (*managed memory*), pero no son necesarios para entender estas prácticas.
+
+#### Entonces, ¿dónde aparece realmente la global memory?
+
+La reserva realizada con `cudaMalloc` es memoria global del dispositivo. En el modelo físico de [9.4](#94-jerarquía-de-memoria-de-gpu) está respaldada por la VRAM de GPU, aunque los accesos pueden servirse desde las cachés. Todos los bloques que reciben el puntero pueden acceder a la misma reserva. Eso permite que el bloque 0 escriba las primeras posiciones de `d_c`, el bloque 1 las siguientes y así sucesivamente.
+
+Podemos distinguir tres conceptos observando un mismo kernel:
+
+```cuda
+__global__ void ejemplo(int n, float *a) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) {
+        float x = a[i];
+        a[i] = 2.0f * x;
+    }
+}
+```
+
+`__global__` califica la **función**. `i` es el índice **global** calculado por cada thread y, como `x`, es una variable privada, normalmente almacenada en registros si el compilador así lo decide. `a[i]` representa un elemento de **global memory**, suponiendo que `a` apunta a una reserva de `cudaMalloc`. El parámetro puntero `a` es pasado por valor; compartir la dirección de un array no significa que las variables privadas de los threads se vuelvan compartidas.
+
+También es posible declarar directamente variables de GPU con calificadores especiales:
+
+| Declaración | Significado |
+|---|---|
+| `float x;` dentro de un kernel | Variable privada por thread, normalmente en registros (puede acabar en local memory). |
+| `__shared__ float s[256];` dentro de un kernel | Un array por bloque, compartido por los threads de ese bloque. |
+| `__device__ float total;` a nivel de archivo | Variable residente en global memory de GPU, accesible desde código device. |
+| `__constant__ float coef;` a nivel de archivo | Variable en el espacio de memoria constante, de sólo lectura desde kernels. |
+
+Las dos últimas son ejemplos de símbolos de GPU; el host puede inicializarlos mediante funciones apropiadas, como `cudaMemcpyToSymbol`. No hacen falta para nuestros arrays dinámicos, que ya están en global memory gracias a `cudaMalloc`. Nótese que `__device__` tiene un significado diferente según aparezca delante de una función o en una declaración de variable.
+
+#### Programa completo: seguir la suma desde `main()` hasta la GPU
+
+Ya podemos reunir todo lo anterior. Guardamos el siguiente programa como `suma.cu`:
+
+```cuda
+#include <stdio.h>
+#include <stdlib.h>
+#include <cuda_runtime.h>
+
+// Auxiliar de CPU: comprueba el estado devuelto por una llamada CUDA.
+void comprobar(cudaError_t estado) {
+    if (estado != cudaSuccess) {
+        fprintf(stderr, "Error CUDA: %s\n", cudaGetErrorString(estado));
+        exit(EXIT_FAILURE);
+    }
+}
+
+// GPU: cada thread calcula una componente del vector.
+__global__ void sumar(int n, const float *a, const float *b, float *c) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) c[i] = a[i] + b[i];
+}
+
+// CPU: prepara datos, lanza el kernel y recoge el resultado.
+int main(void) {
+    const int n = 10;
+    float a[10], b[10], c[10];
+    for (int i = 0; i < n; i++) {
+        a[i] = (float)i;
+        b[i] = 2.0f * i;
+    }
+
+    float *d_a, *d_b, *d_c;
+    size_t bytes = (size_t)n * sizeof(float);
+
+    comprobar(cudaMalloc((void **)&d_a, bytes));
+    comprobar(cudaMalloc((void **)&d_b, bytes));
+    comprobar(cudaMalloc((void **)&d_c, bytes));
+
+    comprobar(cudaMemcpy(d_a, a, bytes, cudaMemcpyHostToDevice));
+    comprobar(cudaMemcpy(d_b, b, bytes, cudaMemcpyHostToDevice));
+
+    int B = 4;
+    int G = (n + B - 1) / B;
+    sumar<<<G, B>>>(n, d_a, d_b, d_c);
+    comprobar(cudaGetLastError());
+    comprobar(cudaDeviceSynchronize());
+
+    comprobar(cudaMemcpy(c, d_c, bytes, cudaMemcpyDeviceToHost));
+    for (int i = 0; i < n; i++) printf("%g ", c[i]);
+    printf("\n");
+
+    comprobar(cudaFree(d_a));
+    comprobar(cudaFree(d_b));
+    comprobar(cudaFree(d_c));
+    return 0;
+}
+```
+
+Sigamos el flujo. Al entrar en `main()` la CPU inicializa `a` y `b`. A continuación obtiene tres reservas en la GPU. Sólo copia `a` y `b` porque son las entradas; el kernel sobrescribirá completamente `d_c`, así que no hay razón para copiar el contenido inicial de `c`.
+
+La CPU calcula `G=3`, lanza el kernel con 12 threads, comprueba los errores de lanzamiento y espera a que termine. Los primeros diez threads escriben en `d_c`. Finalmente copia los 40 bytes del resultado a RAM, imprime `c` y libera las reservas de GPU. El resultado esperado es `0 3 6 9 12 15 18 21 24 27`.
+
+```text
+CPU (RAM)                         GPU (global memory)
+ a = [0,1,...,9]    ── H2D ──→     d_a = [0,1,...,9]
+ b = [0,2,...,18]   ── H2D ──→     d_b = [0,2,...,18]
+ c = [?,?,...]                     d_c = [?,?,...]  ← sólo reserva
+                                       │
+ sumar<<<3,4>>>(...) ──────────→        │  12 threads (10 útiles)
+                                       ▼
+ cudaDeviceSynchronize()           d_c = [0,3,...,27]
+ c = [0,3,...,27]   ←─ D2H ────────┘
+ printf(c[i])                      cudaFree: libera los tres arrays
+```
+
+Para compilar desde Bash en un entorno con CUDA Toolkit, driver y GPU NVIDIA compatibles:
+
+```bash
+nvcc suma.cu -o suma
+./suma
+```
+
+`nvcc` reconoce los calificadores `__global__`, `__device__` y la sintaxis `<<<...>>>` y prepara código de host y device. Un compilador C ordinario como `gcc` no reconoce esas extensiones. En Aolin se debe ejecutar en un nodo con GPU reservada, como se explica en [14.6](#146-ejemplo-gpu). El resultado indicado es el esperado por cálculo, no una medición de ejecución del ejemplo.
+
+#### Qué significa que el lanzamiento sea asíncrono
+
+Cuando el host ejecuta `sumar<<<G,B>>>(...)`, normalmente recupera el control sin esperar a que los threads GPU terminen. El lanzamiento encola trabajo en un *stream* (una secuencia de operaciones del dispositivo). La CPU puede continuar ejecutando otras instrucciones independientes.
+
+En el ejemplo usamos `cudaGetLastError()` inmediatamente después del lanzamiento para detectar posibles errores de configuración, y `cudaDeviceSynchronize()` para esperar el trabajo previo del dispositivo y detectar errores de ejecución. No son la misma operación. Una copia bloqueante de device a host, correctamente ordenada respecto del kernel, ya espera los datos necesarios; por eso la sincronización explícita anterior a la copia se incluye aquí para enseñar la diferencia y facilitar la comprobación de errores.
+
+La configuración completa de lanzamiento tiene esta forma:
+
+```cuda
+kernel<<<grid, block, bytes_shared, stream>>>(argumentos);
+```
+
+Los dos últimos parámetros son opcionales: `bytes_shared` especifica memoria compartida dinámica **por bloque**, y `stream` determina en qué secuencia de operaciones se encola el kernel. Si se omiten, se utilizan cero bytes de shared dinámica y el stream por defecto. Veremos el tercer argumento en la reducción de [11.5](#115-reducción-en-cuda).
+
+La correspondencia con OpenACC es ahora más clara:
+
+| OpenACC | CUDA explícito |
+|---|---|
+| `copyin` | `cudaMalloc` + copia host → device |
+| `create` | `cudaMalloc`, sin copia inicial |
+| `copyout` | Reserva, copia device → host al final y liberación |
+| `copy` | Reserva, copia de entrada, copia de salida y liberación |
+| `parallel loop` | Definir un kernel, elegir su geometría y programar el reparto |
+| Región `data` persistente | Mantener las reservas de GPU vivas durante varios lanzamientos |
+
+La tabla describe la correspondencia conceptual cuando no existen asociaciones previas en OpenACC. Al igual que en [10.3](#103-gestión-de-datos), interesa no copiar de vuelta los arrays si otro kernel va a consumirlos inmediatamente. Podemos lanzar varios kernels consecutivos sobre `d_c` y recuperar sólo el resultado final. Dos kernels en el mismo stream se ejecutan en orden, de modo que el segundo puede consumir los resultados del primero sin que la CPU tenga que copiar los arrays o esperar explícitamente entre ambos.
+
+Hasta aquí hemos trabajado con threads independientes. Pero ¿qué ocurre cuando todos necesitan colaborar para obtener un único resultado, como la suma de un vector o el error de convergencia de Laplace?
 
 ### 11.4. Cooperación y sincronización
 
 > **Conecta con:** [9.3 bloque y warp](#93-thread-warp-block-y-grid) · [9.4 shared frente a global](#94-jerarquía-de-memoria-de-gpu) · [5.4 race condition](#54-arrays-auxiliares-y-última-iteración) · [6.4 barrera y atomic](#64-sincronización) · [10.4 atomic OpenACC](#104-atomic-reduction-y-async) · [↑ Índice](#índice)
 
-**Esquema visual — Barrera local, no global.**
+#### Cuando los threads dejan de ser independientes
 
-```text
-Block 0: T0 escribe s[0] ─┐
-         T1 escribe s[1] ─┼─ __syncthreads() → leer s[0], s[1]
-         T2 escribe s[2] ─┘
+En la suma de vectores cada thread escribía una posición distinta de `c`. No importaba cuál terminaba primero: ningún thread necesitaba un resultado producido por otro. Por eso no utilizamos barreras ni operaciones atómicas.
 
-Block 1: T0 ... T1 ... ────────── (su propio ritmo)
+Ahora queremos calcular un único escalar a partir del vector resultante:
 
-Una barrera de Block 0 no espera al Block 1.
-Kernel 1 ── finalización ordenada ── Kernel 2: siguiente etapa global.
+$$S=\sum_{i=0}^{n-1} c_i.$$
+
+Una primera idea sería reservar un `float` en la GPU, inicializarlo a cero y pedir a cada thread que sume su elemento. El siguiente kernel, sin embargo, es incorrecto:
+
+```cuda
+__global__ void sumar_mal(int n, const float *c, float *total) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) *total += c[i];  // ERROR: carrera de datos
+}
 ```
 
+Todos los threads pueden acceder a `*total` porque está en global memory. Pero poder acceder a un dato no significa poder modificarlo simultáneamente sin coordinación. La operación `*total += c[i]` comprende conceptualmente una lectura, una suma y una escritura. Dos threads podrían leer el mismo valor inicial y perder una de las contribuciones.
 
-Los threads de un mismo bloque pueden utilizar `__shared__` y `__syncthreads()`. La barrera hace esperar a los threads del bloque y permite usar con seguridad resultados previos en memoria compartida. Debe ser alcanzada de manera compatible por los threads participantes; no colocarla en una rama divergente que excluya algunos threads.
+#### Primera solución: operaciones atómicas
 
-`atomicAdd(&v[i], x)` realiza una actualización atómica; es útil cuando varios threads contribuyen al mismo destino, incluso desde bloques distintos usando memoria global. El acceso a una dirección muy disputada puede serializar. Atomic no constituye una barrera global. Si cada thread tiene su propia salida, no se necesita protegerla con una operación atómica.
+CUDA proporciona `atomicAdd`, que realiza una actualización atómica sobre la dirección especificada:
+
+```cuda
+__global__ void sumar_atomic(int n, const float *c, float *total) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) atomicAdd(total, c[i]);
+}
+```
+
+`total` ya es un puntero. Si quisiéramos actualizar la posición `j` de un array `v`, utilizaríamos `atomicAdd(&v[j], x)`. Como las actualizaciones atómicas se coordinan incluso entre bloques cuando operan sobre la misma dirección de global memory, ya no se pierden sumas (aunque el orden y el redondeo en coma flotante pueden variar).
+
+Antes de lanzar el kernel, el host tendría que reservar e inicializar el escalar:
+
+```cuda
+float *d_total;
+cudaMalloc((void **)&d_total, sizeof(float));
+cudaMemset(d_total, 0, sizeof(float)); // pone a cero los bytes de la reserva
+sumar_atomic<<<G, B>>>(n, d_c, d_total);
+```
+
+`cudaMemset` escribe un patrón de bytes; aquí todos los bytes a cero representan el `float` 0.0. No sirve en general para inicializar un array de floats a un valor numérico arbitrario. Se omiten las comprobaciones de errores en estos fragmentos para centrarnos en el mecanismo.
+
+La solución atómica es correcta para nuestro propósito, pero si miles de threads intentan actualizar la misma dirección, las actualizaciones compiten entre sí. Podemos reducir esa contención si cada grupo calcula primero una suma parcial. Para ello necesitamos que los threads de cada bloque puedan compartir datos y esperar a los demás.
+
+#### `__shared__`: memoria compartida dentro de un bloque
+
+En [9.4](#94-jerarquía-de-memoria-de-gpu) distinguíamos la global memory, accesible desde todos los bloques, de la shared memory, que pertenece a un bloque. CUDA permite declarar esta última mediante `__shared__`.
+
+```cuda
+__global__ void ejemplo_shared(const float *a, float *partial) {
+    __shared__ float s[4];
+    int t = threadIdx.x;
+    int i = blockIdx.x * blockDim.x + t;
+
+    s[t] = a[i];
+    __syncthreads();
+
+    if (t == 0) {
+        partial[blockIdx.x] = s[0] + s[1] + s[2] + s[3];
+    }
+}
+```
+
+Este ejemplo presupone exactamente 4 threads por bloque y un array de entrada con tantos elementos como threads lanzados. Supongamos que lanzamos `ejemplo_shared<<<2,4>>>(d_a,d_partial)` sobre ocho elementos. `d_partial` debe tener espacio para dos floats.
+
+Al admitir cada bloque para ejecución, la GPU le asigna su propia región de shared memory. Por tanto, la declaración `__shared__ float s[4]` no crea un único array para todo el grid ni un array por thread. Crea **un array por bloque**, que dura mientras ese bloque se ejecuta. El thread de índice local 0 del bloque 0 escribe su `s[0]`; el thread de índice local 0 del bloque 1 escribe otro `s[0]` físicamente distinto. No se pisan entre sí.
+
+```text
+                  GLOBAL MEMORY: a
+                  [3 1 7 0 | 4 1 6 3]
+                   ↓ ↓ ↓ ↓   ↓ ↓ ↓ ↓
+Block 0            T0 T1 T2 T3       Block 1: T0 T1 T2 T3
+                   ↓ ↓ ↓ ↓                    ↓ ↓ ↓ ↓
+Shared del B0:      [3 1 7 0]       Shared del B1: [4 1 6 3]
+                    --------                      --------
+                    barrera                       barrera
+                    ↓                             ↓
+                    T0 suma                       T0 suma
+                    ↓                             ↓
+GLOBAL: partial[0] = 11             partial[1] = 14
+```
+
+Hemos utilizado `t`, el índice local, para acceder a `s`, e `i`, el índice global, para acceder a `a`. Si usáramos `s[i]`, el bloque 1 intentaría acceder a posiciones 4 a 7 de un array que sólo tiene cuatro elementos. Esta distinción entre ambos índices es fundamental cuando introducimos shared memory.
+
+#### `__syncthreads()`: por qué no basta con compartir memoria
+
+¿Qué pasaría si elimináramos `__syncthreads()` del kernel anterior? El thread 0 podría empezar a sumar `s[0] + s[1] + s[2] + s[3]` antes de que los demás threads hubieran escrito sus valores. Tendríamos una dependencia RAW (*read after write*) sin resolver.
+
+`__syncthreads()` es una barrera de bloque. Los threads esperan a que los demás threads participantes del mismo bloque alcancen la barrera; las escrituras previas en shared y global memory quedan visibles para los threads del bloque al continuar. No copia los datos a otra memoria ni devuelve un valor.
+
+```text
+Tiempo →
+T0: escribe s[0] ──────┐
+T1: escribe s[1] ──────┤
+T2: escribe s[2] ──────┼─ __syncthreads() ──→ T0 puede leer los 4 valores
+T3: escribe s[3] ──────┘
+```
+
+En este ejemplo todos los threads llegan a la barrera. Sería incorrecto colocarla únicamente dentro de `if (t == 0)`, porque los demás no participarían. En general, si una barrera está dentro de una condición, ésta debe evaluarse de manera uniforme en el bloque cuando los threads correspondientes deben alcanzarla. En las reducciones que estudiaremos, las barreras quedan fuera de las condiciones que seleccionan qué threads suman.
+
+#### ¿Y cómo sincronizamos bloques distintos?
+
+Aquí aparece una limitación importante del modelo habitual de CUDA: `__syncthreads()` no es una barrera del grid. El bloque 0 no espera al bloque 1, ni puede acceder a su shared memory. Incluso pueden ejecutarse en momentos diferentes si no caben simultáneamente en los recursos físicos disponibles.
+
+Supongamos que el bloque 0 termina de calcular `partial[0]` y pretende leer inmediatamente `partial[1]`. Aunque ambos valores estén en global memory, no tenemos garantía de que el bloque 1 haya terminado. La accesibilidad de la memoria y la sincronización son problemas distintos.
+
+La solución habitual es dividir el cálculo en etapas:
+
+```text
+Kernel 1:              Block 0 → partial[0]
+                       Block 1 → partial[1]
+                                │
+                     FIN de todos los bloques
+                                │
+Kernel 2:             leer partial[0] y partial[1]
+                                │
+                                ▼
+                            resultado
+```
+
+Si ambos kernels se lanzan en el mismo stream, CUDA garantiza que el segundo no empieza antes de que termine el primero. No es necesario insertar `cudaDeviceSynchronize()` entre ambos únicamente para respetar esa dependencia. La CPU sí deberá esperar cuando necesite leer el resultado. Existen mecanismos especiales de sincronización de grid, como los lanzamientos cooperativos, pero no los utilizamos aquí.
+
+Conviene distinguir las siguientes operaciones:
+
+| Operación | Alcance | Qué garantiza |
+|---|---|---|
+| `__syncthreads()` | Threads de un bloque | Barrera y visibilidad de accesos previos dentro del bloque |
+| `atomicAdd()` | Una dirección de memoria | Actualización indivisible; no espera a todos los threads |
+| Finalización de un kernel antes del siguiente, en el mismo stream | Todos los bloques del kernel anterior | Orden entre las dos etapas de cálculo |
+| `cudaDeviceSynchronize()` | Host respecto al dispositivo | La CPU espera a que se complete el trabajo previo del dispositivo |
+
+Ya hemos conseguido que cada bloque produzca un resultado parcial. Sin embargo, el thread 0 todavía suma los cuatro elementos secuencialmente. Si el bloque tiene 256 threads, estaríamos desaprovechando 255 durante esa fase. La idea de la reducción en árbol es distribuir también esas sumas.
 
 ### 11.5. Reducción en CUDA
 
 > **Conecta con:** [4.4 árbol de reducción](#44-reducción-y-prefijos-paralelos) · [5.2 acumuladores privados](#52-reducción) · [9.4 shared memory](#94-jerarquía-de-memoria-de-gpu) · [11.2 índices y bloques](#112-identificar-el-trabajo-de-cada-thread) · [11.4 syncthreads](#114-cooperación-y-sincronización) · [12.2 divergencia y accesos a memoria](#122-métricas-que-conviene-examinar) · [↑ Índice](#índice)
 
-**Esquema visual — Reducción por bloques y reducción de parciales.**
+#### De una suma secuencial a un árbol paralelo
+
+Queremos que varios threads colaboren para sumar un conjunto de elementos. La suma admite reagrupar las operaciones (matemáticamente es asociativa; la coma flotante introduce diferencias de redondeo). En lugar de que un thread acumule todos los valores, hacemos que distintos threads sumen parejas y después parejas de sumas parciales, tal como vimos en [4.4](#44-reducción-y-prefijos-paralelos).
+
+Para un bloque de ocho threads y ocho valores, una estrategia es sumar primero los elementos separados por cuatro posiciones, después por dos y finalmente por una:
 
 ```text
-GLOBAL a:     [ 3 1 7 0 ]     [ 4 1 6 3 ]
-                  ↓ Block 0       ↓ Block 1
-SHARED:       [ 3 1 7 0 ]     [ 4 1 6 3 ]
-stride=2:     [10 1 . . ]     [10 4 . . ]
-                 ↓ barrera       ↓ barrera
-stride=1:     [11 . . . ]     [14 . . . ]
-                  ↓                 ↓
-GLOBAL partial: [11, 14] → nueva etapa de reducción → 25
-. = valor ya no utilizado; ambos bloques deben terminar antes de
-consumir sus parciales en otra etapa.
+Inicio:    [ 3  1  7  0  4  1  6  3 ]
+             │  │  │  │  │  │  │  │
+stride=4:    3+4  1+1  7+6  0+3     (T0,T1,T2,T3)
+           [ 7  2 13  3  ·  ·  ·  · ]
+                 ─── barrera ───
+stride=2:    7+13  2+3               (T0,T1)
+           [20  5  ·  ·  ·  ·  ·  · ]
+                 ─── barrera ───
+stride=1:    20+5                    (T0)
+           [25  ·  ·  ·  ·  ·  ·  · ]
 ```
 
+El punto indica un valor que ya no se utiliza, no una posición que se borra. En total hacemos siete sumas, pero distribuidas en tres etapas. Para un bloque de $B=2^k$ threads, la profundidad del árbol es $k=\log_2 B$ y se realizan $B-1$ sumas. Es la profundidad del cálculo, no una garantía de que el tiempo real sea proporcional únicamente a $\log_2 B$: también hay costes de memoria, barreras y ejecución.
 
-El PDF presenta [reducción](#44-reducción-y-prefijos-paralelos) en árbol utilizando [shared memory](#94-jerarquía-de-memoria-de-gpu). Cada bloque carga valores desde global, reduce sus contribuciones y guarda un valor parcial. Para reducir todo el grid se requiere otra etapa (otro kernel, operación atómica o reducción posterior apropiada).
+#### Implementación del kernel, línea por línea
 
-Ejemplo esquemático para número de threads por bloque potencia de 2, con un dato por thread y relleno con 0 fuera de rango:
+Utilizaremos este kernel para producir un parcial por bloque. Presupone un tamaño de bloque potencia de dos, un dato de entrada como máximo por thread y un grid suficientemente grande para cubrir los $n$ elementos:
 
 ```cuda
-__global__ void reduce_sum(const float *a,float *partial,int n) {
+__global__ void reduce_sum(const float *a, float *partial, int n) {
     extern __shared__ float s[];
-    unsigned int tid=threadIdx.x;
-    unsigned int i=blockIdx.x*blockDim.x+tid;
-    s[tid]=(i<n)?a[i]:0.0f;
+    unsigned int tid = threadIdx.x;
+    unsigned int i = blockIdx.x * blockDim.x + tid;
+
+    s[tid] = (i < n) ? a[i] : 0.0f;
     __syncthreads();
-    for(unsigned int stride=blockDim.x/2;stride>0;stride>>=1) {
-        if(tid<stride) s[tid]+=s[tid+stride];
+
+    for (unsigned int stride = blockDim.x / 2;
+         stride > 0;
+         stride >>= 1) {
+        if (tid < stride) {
+            s[tid] += s[tid + stride];
+        }
         __syncthreads();
     }
-    if(tid==0) partial[blockIdx.x]=s[0];
+
+    if (tid == 0) partial[blockIdx.x] = s[0];
 }
-// Lanzar con threads*sizeof(float) bytes de shared dinámica.
 ```
 
-El ejemplo produce un parcial por bloque, no la suma global. Para máximo se utiliza el operador max y una identidad adecuada. Para tamaños arbitrarios hay que evitar lecturas fuera de rango y tratar elementos sobrantes, con relleno o un esquema de reducción compatible. No confundir ser múltiplo de 32 con ser potencia de 2.
+**Primero: `extern __shared__ float s[];`.** Anteriormente declaramos `__shared__ float s[4]`, con tamaño fijado al compilar. Ahora queremos poder variar `B` sin cambiar el código del kernel. Esta declaración indica que el tamaño de shared memory se determinará al lanzar el kernel. No significa que el array sea global ni que se comparta entre bloques.
 
-**Evolución de la reducción en las slides (pp. 23–30):**
+Desde la CPU escribimos:
 
-1. Interleaved addressing con `tid % (2*s) == 0`: ramas divergentes y módulo dentro del bucle.
-2. Índice calculado como `2*s*tid`: reduce la divergencia, pero puede introducir conflictos entre bancos de shared memory.
-3. Sequential addressing con stride decreciente y `tid < stride`: minimiza los conflictos del esquema presentado y mejora [eficiencia](#32-speedup-y-eficiencia).
-4. Optimizaciones adicionales: cargar más de un elemento por thread, recorrer datos por grid-stride y desenrollar etapas especializadas. La última fase dentro de un [warp](#93-thread-warp-block-y-grid) exige cuidado con la sincronización en arquitecturas actuales; la versión esquemática anterior conserva las [barreras](#64-sincronización).
+```cuda
+int B = 256;
+int G = (n + B - 1) / B;
+reduce_sum<<<G, B, B * sizeof(float)>>>(d_a, d_partial, n);
+```
 
-El benchmark ilustrativo de la p. 29 pasa de 8.054 ms a 3.456 ms y 1.722 ms en las tres primeras variantes; aceleración acumulada 4.68× para ese ejemplo concreto, no un resultado general.
+Ese tercer argumento reserva `B * sizeof(float)` bytes de shared dinámica para **cada bloque**, además de cualquier shared estática que utilice el kernel. Para `B=256` son 1024 bytes por bloque. El runtime de GPU gestiona esa memoria; no se utiliza `cudaMalloc` ni `cudaFree` para ella. En cambio, `d_a` y `d_partial` sí son reservas de global memory que prepara el host. `d_partial` debe tener capacidad para `G` floats.
+
+**Segundo: `tid` e `i`.** `tid` identifica la posición del thread dentro del bloque y permite acceder a `s[tid]`. `i` identifica la posición en el conjunto de datos y permite acceder a `a[i]`. Los dos índices son privados de cada thread.
+
+**Tercero: cargar los datos.** La expresión `condición ? valor_si_cierta : valor_si_falsa` es el operador condicional de C. Si `i<n`, leemos el elemento correspondiente de global memory y lo copiamos a shared memory. En caso contrario escribimos cero, el elemento neutro de la suma. Esto permite que todos los threads del último bloque participen, aun cuando algunos no tengan un dato de entrada válido.
+
+```cuda
+s[tid] = (i < n) ? a[i] : 0.0f;
+__syncthreads();
+```
+
+No sería adecuado hacer `if (i >= n) return;` en este esquema y dejar que los otros threads redujeran posiciones de shared sin inicializar. Además, queremos que todos los threads del bloque participen en las barreras de la reducción.
+
+**Cuarto: el bucle de reducción.** `stride` es la distancia entre las dos posiciones que combinamos. Comienza en `B/2`. La instrucción `stride >>= 1` desplaza los bits de un entero sin signo una posición hacia la derecha; aquí equivale a dividirlo por dos mediante división entera. Para `B=8`, los valores sucesivos son 4, 2, 1 y, por último, 0 (fin del bucle).
+
+En cada etapa sólo los threads con `tid < stride` realizan una suma. Sin embargo, **todos ejecutan la barrera** posterior, incluso los que no han sumado. De ese modo la siguiente etapa puede leer las contribuciones que se acaban de escribir. Aunque haya cada vez menos threads realizando sumas útiles, todos siguen el bucle de control hasta que termina.
+
+**Quinto: guardar el resultado.** Después de la última etapa, `s[0]` contiene la suma de los elementos asignados a ese bloque. Sólo el thread local 0 la escribe en `partial[blockIdx.x]`. Cada bloque utiliza una posición diferente de `partial`, así que no hay carrera entre bloques y no necesitamos `atomicAdd` para esta escritura.
+
+#### Un parcial por bloque no es todavía la suma de todo el vector
+
+Volvamos al ejemplo de ocho valores, ahora con dos bloques de cuatro threads:
+
+```text
+                  Block 0                    Block 1
+Entrada global:   [3 1 7 0]                  [4 1 6 3]
+                       ↓                          ↓
+Shared inicial:   [3 1 7 0]                  [4 1 6 3]
+stride=2:         [10 1 · ·]                 [10 4 · ·]
+                       ↓ barrera                  ↓ barrera
+stride=1:         [11 · · ·]                 [14 · · ·]
+                       ↓                          ↓
+Global partial:         [11,                 14]
+```
+
+Al terminar el kernel tenemos dos números, no uno. La shared memory de cada bloque deja de existir cuando termina su ejecución, pero los valores 11 y 14 permanecen en la global memory de `d_partial`. Podemos consumirlos de tres formas:
+
+- Copiar el array de parciales a CPU y terminar allí la suma. Es sencillo si quedan muy pocos parciales.
+- Lanzar otra reducción en GPU sobre `d_partial`, escribiendo en otra reserva. Repetir hasta obtener un único valor. Evitamos mover los parciales a CPU.
+- Sustituir la escritura final por `atomicAdd(total, s[0])` sobre un escalar de GPU previamente inicializado a cero. Hay una actualización atómica por bloque, en lugar de una por elemento.
+
+Por ejemplo, con `n=1000` y `B=256`, el primer kernel produce 4 parciales; un segundo kernel con un único bloque de 256 threads puede reducir esos 4 valores (los otros 252 threads cargan ceros):
+
+```cuda
+int B = 256;
+int G = (n + B - 1) / B;  // 4 cuando n=1000
+float *d_partial, *d_total;
+cudaMalloc((void **)&d_partial, G * sizeof(float));
+cudaMalloc((void **)&d_total, sizeof(float));
+
+reduce_sum<<<G, B, B * sizeof(float)>>>(d_a, d_partial, n);
+reduce_sum<<<1, B, B * sizeof(float)>>>(d_partial, d_total, G);
+
+float total;
+cudaMemcpy(&total, d_total, sizeof(float), cudaMemcpyDeviceToHost);
+cudaFree(d_partial);
+cudaFree(d_total);
+```
+
+El segundo lanzamiento con un único bloque es suficiente sólo si `G <= B`. Para más parciales necesitaríamos etapas adicionales, utilizando buffers separados. En el ejemplo los kernels están en el mismo stream por defecto, de modo que el segundo puede leer los parciales escritos por el primero. No hace falta inicializar `d_total` porque el segundo kernel sobrescribe su único elemento. La copia de retorno espera el resultado. Por claridad se omiten aquí las comprobaciones de errores, mostradas en el programa completo de [11.3](#113-reserva-y-transferencia-de-memoria).
+
+La misma estructura sirve para el error máximo de Laplace. En lugar de sumar dos valores utilizamos el máximo; los threads sin dato válido cargan la identidad adecuada. Para diferencias absolutas, que son no negativas, podemos utilizar cero; para el máximo de datos que pueden ser negativos, necesitamos un valor inicial apropiado, como menos infinito.
+
+La relación con los modelos anteriores es directa: en OpenMP y OpenACC escribíamos `reduction(+:s)` o `reduction(max:error)` y delegábamos la implementación. En CUDA estamos construyendo explícitamente una posible implementación de esa reducción.
+
+#### Por qué las diapositivas muestran varias versiones de la reducción
+
+Todas las variantes de las pp. 23–30 persiguen esencialmente el mismo resultado. Lo que cambia es la forma de asignar las operaciones y acceder a los datos.
+
+Una primera estrategia (*interleaved addressing*) combina primero vecinos inmediatos. Con ocho elementos, los threads 0, 2, 4 y 6 suman las parejas de la primera etapa. En la siguiente suman los threads 0 y 4; finalmente el 0. Para determinar los participantes se utiliza `tid % (2*stride) == 0`. El operador `%` calcula el resto. Además de introducir esa operación, el patrón alterna threads que trabajan y threads que no trabajan dentro de un warp.
+
+La segunda versión calcula `index = 2*stride*tid`. Ahora pueden realizar las sumas threads consecutivos, aunque accedan a posiciones separadas de shared memory. Disminuye la divergencia del patrón anterior, pero ciertas separaciones pueden provocar *bank conflicts*: varios accesos diferentes del mismo warp se dirigen al mismo banco de shared memory y deben atenderse en varias fases.
+
+La tercera versión es la que hemos programado arriba, *sequential addressing*: empieza con `stride=B/2` y utiliza `tid < stride`. Los threads activos son consecutivos y, en cada instrucción de memoria del patrón presentado, acceden a posiciones contiguas de shared. Esto minimiza los conflictos de bancos del esquema de las slides.
+
+```text
+Ejemplo B=8, primera etapa (A = thread que suma, · = no suma)
+
+Interleaved, módulo:     A · A · A · A ·   (parejas vecinas)
+Interleaved, índice:     A A A A · · · ·   (parejas vecinas)
+Sequential addressing:  A A A A · · · ·   (parejas separadas por B/2)
+```
+
+Las etapas finales siguen teniendo pocos threads activos; cambiar el patrón no elimina todas las limitaciones. Las diapositivas también presentan optimizaciones como cargar varios datos por thread, usar un *grid-stride loop* y desenrollar etapas especializadas. La fase final dentro de un warp requiere especial cuidado con la sincronización en arquitecturas actuales; no debe asumirse que cualquier dependencia entre threads del mismo warp queda resuelta automáticamente. Por eso mantenemos las barreras de bloque en el ejemplo didáctico.
+
+El benchmark ilustrativo de la p. 29 pasa de 8.054 ms a 3.456 ms y 1.722 ms en las tres primeras variantes, una aceleración acumulada de aproximadamente $8.054/1.722=4.68$. Son resultados de ese experimento, no una aceleración garantizada para cualquier GPU.
+
+Este ejemplo introduce la última idea del capítulo: no basta con trasladar el algoritmo a la GPU. Dos kernels que calculan matemáticamente lo mismo pueden tener rendimientos muy distintos por cómo distribuyen las escrituras y los accesos a memoria.
 
 ### 11.6. El algoritmo importa
 
 > **Conecta con:** [4.5 matrices y productos escalares](#45-multiplicación-de-matrices) · [2.4 row-major](#24-arrays-matrices-y-strings) · [5.4 escrituras compartidas](#54-arrays-auxiliares-y-última-iteración) · [11.4 atomic](#114-cooperación-y-sincronización) · [12.2 coalescencia](#122-métricas-que-conviene-examinar) · [↑ Índice](#índice)
 
-**Esquema visual — Matriz-vector: propiedad de la salida.**
+#### Dos formas de repartir una multiplicación matriz-vector
 
-```text
-Por columnas:                         Por filas:
-A[:,0] * x[0] ─┐                      Thread 0 → suma fila 0 → y[0]
-A[:,1] * x[1] ─┼─→ todos actualizan y  Thread 1 → suma fila 1 → y[1]
-A[:,2] * x[2] ─┘                      Thread 2 → suma fila 2 → y[2]
-Necesita combinar contribuciones.      Una salida por propietario.
-El patrón de memoria también importa: no basta evitar atomic.
+Dados $A\in\mathbb R^{n\times m}$ y $x\in\mathbb R^m$, queremos calcular $y=Ax$, es decir,
+
+$$y_i=\sum_{j=0}^{m-1} A_{ij}x_j.$$
+
+Podemos repartir el trabajo por columnas: un thread se encarga de multiplicar todos los elementos de la columna $j$ por $x_j$. El problema es que cada columna aporta una contribución a todas las posiciones de $y$. Por tanto, varios threads actualizarán simultáneamente cada salida.
+
+```cuda
+// Un thread por columna; y debe estar inicializado a cero.
+__global__ void por_columnas(int n, int m, const float *A,
+                             const float *x, float *y) {
+    int j = blockIdx.x * blockDim.x + threadIdx.x;
+    if (j < m) {
+        for (int i = 0; i < n; i++) {
+            atomicAdd(&y[i], A[i*m + j] * x[j]);
+        }
+    }
+}
 ```
 
+La estrategia anterior resuelve la carrera con `atomicAdd`, como en [11.4](#114-cooperación-y-sincronización). Pero podemos cambiar el algoritmo de reparto: en lugar de dar una columna a cada thread, asignamos una fila completa. Así cada thread calcula una única salida mediante un acumulador privado.
 
-Para multiplicación matriz-vector, $y_i=\sum_j A_{ij}x_j$, el reparto por columnas genera contribuciones a las mismas salidas, que deben combinarse (por ejemplo mediante `atomicAdd`). Repartir por filas permite asignar cada salida a un thread/grupo independiente, evitando atomics globales si cada resultado tiene un único propietario. Las slides contrastan formatos CSC y procesamiento por filas; además del número de operaciones, la estructura de almacenamiento y el patrón de accesos determinan el coste.
+```cuda
+// Un thread por fila; no necesita inicializar y previamente.
+__global__ void por_filas(int n, int m, const float *A,
+                          const float *x, float *y) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) {
+        float suma = 0.0f;
+        for (int j = 0; j < m; j++) {
+            suma += A[i*m + j] * x[j];
+        }
+        y[i] = suma;
+    }
+}
+```
+
+```text
+Reparto por columnas                 Reparto por filas
+T0 ─┐                                T0: suma fila 0 ──→ y[0]
+T1 ─┼─→ todos actualizan y[0]        T1: suma fila 1 ──→ y[1]
+T2 ─┘                                T2: suma fila 2 ──→ y[2]
+  ... también y[1], y[2], ...            cada salida tiene un propietario
+```
+
+En el segundo código hemos evitado las actualizaciones atómicas sin cambiar la operación matemática. Pero no podemos concluir automáticamente que sea más rápido: cuando los threads vecinos de un warp procesan filas distintas, para un mismo `j` acceden a `A[i*m+j]` con un salto de `m` elementos. En almacenamiento row-major, las lecturas pueden ser menos favorables que en la versión por columnas, donde threads vecinos acceden a columnas contiguas de la misma fila. Eliminar atomics y conseguir accesos coalescentes son dos objetivos diferentes, y a veces compiten.
+
+También podríamos asignar una fila a un grupo de threads, calcular productos en paralelo y reducirlos dentro del grupo. En matrices dispersas, el formato de almacenamiento (por ejemplo, CSC por columnas o un formato por filas) cambia igualmente qué reparto resulta natural. Es el contraste que presentan las slides. La mejor elección depende de la estructura de la matriz, los tamaños y los costes medidos.
+
+#### Conexión con Laplace y con el capítulo siguiente
+
+En Jacobi, cada celda de la matriz nueva depende de varias celdas de la matriz anterior. Podemos asignar un thread a cada celda interior, igual que en el ejemplo bidimensional de [11.2](#112-identificar-el-trabajo-de-cada-thread). Si conservamos el estado anterior en una matriz distinta, los threads pueden calcular la nueva matriz de forma independiente, sin operaciones atómicas para esas escrituras.
+
+Sin embargo, para decidir si el método ha convergido, necesitamos conocer el error máximo de todas las celdas. Ese cálculo es una reducción global y puede organizarse en varias etapas, como en [11.5](#115-reducción-en-cuda). Además, una iteración de Jacobi debe completarse antes de que la siguiente pueda utilizar sus resultados. Podemos expresar ese orden mediante lanzamientos consecutivos en el mismo stream, manteniendo las matrices en global memory para evitar transferencias innecesarias. El algoritmo completo se desarrolla en [13.3](#133-jacobi-error-y-dependencias) y [13.4](#134-paralelizar-laplace).
+
+Con esto tenemos las piezas fundamentales de CUDA. Podemos leer un programa preguntándonos, en orden: qué código ejecuta la CPU y qué código la GPU; cuántos bloques y threads se lanzan; qué dato procesa cada thread; dónde están los datos y quién puede acceder a ellos; si los threads deben sincronizarse; y, finalmente, si el reparto aprovecha el hardware.
+
+El siguiente capítulo, [12. Análisis de rendimiento en GPU](#12-análisis-de-rendimiento-en-gpu), nos permitirá pasar de esas preguntas cualitativas a medidas concretas: ocupación, divergencia, coalescencia, tráfico de memoria y Roofline. Así podremos utilizar Nsight para comprobar si nuestras decisiones de programación realmente mejoran el rendimiento.
 
 ---
 

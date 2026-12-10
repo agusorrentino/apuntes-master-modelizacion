@@ -122,9 +122,14 @@ Un problema de optimización plantea una decisión: entre todas las alternativas
   - [7.15.2. Demostración general de concavidad](#7152-demostración-general-de-concavidad)
 - [7.16. Problema dual, brecha de dualidad y certificados de optimalidad](#716-problema-dual-brecha-de-dualidad-y-certificados-de-optimalidad)
   - [7.16.1. Qué condiciones aparecen cuando las dos cotas coinciden](#7161-qué-condiciones-aparecen-cuando-las-dos-cotas-coinciden)
+  - [7.16.2. Dualidad fuerte: la condición de Slater y el interior relativo](#7162-dualidad-fuerte-la-condición-de-slater-y-el-interior-relativo)
+  - [7.16.3. Caracterización max-min y punto de silla de la lagrangiana](#7163-caracterización-max-min-y-punto-de-silla-de-la-lagrangiana)
+  - [7.16.4. Las cuatro condiciones de Karush-Kuhn-Tucker (KKT)](#7164-las-cuatro-condiciones-de-karush-kuhn-tucker-kkt)
+  - [7.16.5. Ejemplo completo: resolver KKT con dos restricciones](#7165-ejemplo-completo-resolver-kkt-con-dos-restricciones)
 - [7.17. Volver al simplex: el dual de un programa lineal, paso a paso](#717-volver-al-simplex-el-dual-de-un-programa-lineal-paso-a-paso)
   - [7.17.1. Recuperar el dual lineal a partir de la lagrangiana](#7171-recuperar-el-dual-lineal-a-partir-de-la-lagrangiana)
   - [7.17.2. Generalización a la forma estándar del simplex](#7172-generalización-a-la-forma-estándar-del-simplex)
+- [7.18. De KKT a los algoritmos de optimización con restricciones](#718-de-kkt-a-los-algoritmos-de-optimización-con-restricciones)
 
 [8. Problemas con restricciones: ejemplos](#8-problemas-con-restricciones-ejemplos)
 
@@ -1811,7 +1816,7 @@ En la [optimización sin restricciones](#3-optimización-sin-restricciones-méto
 
 **Definición (restricciones activas, inactivas y redundantes).** En un punto factible $x$, la restricción $f_i(x)\leq0$ es **activa** si $f_i(x)=0$, e **inactiva** si $f_i(x)<0$. Las igualdades están activas en todos los puntos factibles. Una restricción es **redundante** si su eliminación no modifica $M$; no es lo mismo que ser inactiva en un punto concreto.
 
-**Importante:** activa/inactiva es una propiedad de una restricción **en un punto factible concreto**. Por ejemplo, $x\le3$ es activa en $x=3$ e inactiva en $x=1$. Redundante, en cambio, es una propiedad global de la formulación: depende de las demás restricciones, no del punto elegido. Una restricción redundante puede estar activa en algún punto.
+**Importante:** activa/inactiva es una propiedad de una restricción **en un punto factible concreto**. Por ejemplo, $x\le3$ es activa en $x=3$ e inactiva en $x=1$. Redundante, en cambio, es una propiedad global de la formulación: depende de las demás restricciones, no del punto elegido. Una restricción redundante puede estar activa en algún punto. Más adelante, al estudiar las [condiciones KKT](#7164-las-cuatro-condiciones-de-karush-kuhn-tucker-kkt), veremos cómo la actividad de cada desigualdad determina qué multiplicadores pueden ser distintos de cero.
 
 <img src="figures/06_restricciones.svg" alt="Figura 51. restricciones" width="423">
 
@@ -2831,6 +2836,10 @@ Si ambos valores son finitos, $p^*-d^*\geq0$ es la brecha de dualidad óptima. E
 
 $$\boxed{g(\lambda,\nu)\leq d^*\leq p^*\leq f_0(x).}$$
 
+<img src="figures/67_brecha_dual.svg" alt="Orden de la cota dual, los dos valores óptimos y el coste primal" width="650">
+
+*Figura K0. La distancia $p^*-d^*$ es la brecha óptima; la distancia $f_0(x)-g(\lambda,\nu)$ es la brecha de un par factible. La segunda incluye también el error respecto de cada óptimo y puede calcularse sin conocer $p^*$ ni $d^*$. El orden es esquemático: algunos o todos los puntos pueden coincidir.*
+
 Por ejemplo, si obtenemos $g(\lambda,\nu)=0.99$ y un punto factible de coste $1.02$, sabemos que $p^*\in[0.99,1.02]$. El coste del candidato se aparta como máximo $0.03$ del óptimo:
 
 $$0\leq f_0(x)-p^*\leq f_0(x)-g(\lambda,\nu).$$
@@ -2868,6 +2877,157 @@ Esta propiedad se llama **holgura complementaria**: si una [restricción es inac
 Si además $L$ es diferenciable en $x$ y $x^*$ es interior a $D$, la minimización de $L$ exige $\nabla_x L(x^*,\lambda^*,\nu^*)=0$. Junto con las factibilidades primal y dual y la holgura complementaria, esta [estacionariedad](#261-herramientas-de-cálculo-para-estudiar-la-optimalidad) forma las condiciones de Karush–Kuhn–Tucker (KKT). No son una garantía general de optimalidad global en problemas no convexos; en un [problema convexo](#75-problema-convexo-en-forma-estándar) diferenciable son suficientes, y su necesidad requiere las hipótesis apropiadas de regularidad.
 
 En el ejemplo de la parábola, podemos comprobarlas directamente: $1-x^*=0$, $\lambda^*=2\geq0$, $2x^*-\lambda^*=0$ y $\lambda^*(1-x^*)=0$.
+
+---
+
+#### 7.16.2. Dualidad fuerte: la condición de Slater y el interior relativo
+
+*Fuente de la ampliación de los apartados 7.16.2–7.16.5 y 7.18: clase del 09/12/2026, `13_ConvexOpt_09122026.pdf`, diapositivas 3–16. Se añaden explicaciones y ejemplos breves para conectar los resultados con la teoría anterior.*
+
+La [dualidad débil](#716-problema-dual-brecha-de-dualidad-y-certificados-de-optimalidad) nos permite construir cotas, pero no promete que la mejor de ellas alcance el valor primal. ¿Cuándo podemos garantizar que la distancia entre ambos valores desaparece? La condición de Slater proporciona una respuesta para problemas convexos.
+
+Antes de enunciarla, conviene precisar qué significa estar en el interior de un conjunto. El **interior ordinario** de $D\subseteq\mathbb R^n$ contiene los puntos alrededor de los cuales cabe una bola abierta completa de $\mathbb R^n$ dentro de $D$. Si $D$ está contenido en una recta o en un plano de dimensión menor que $n$, este interior puede ser vacío aunque el conjunto tenga puntos alejados de sus extremos.
+
+**Definición (interior relativo).** Denotamos por $\operatorname{aff}D$ la envolvente afín de $D$, es decir, el menor subespacio afín que contiene a $D$. El interior relativo es
+
+$$\operatorname{relint}D=\{x\in D:\exists\varepsilon>0,\ B_\varepsilon(x)\cap\operatorname{aff}D\subseteq D\}.$$
+
+Por ejemplo, el segmento $D=\{(t,0):0\leq t\leq 1\}$ tiene interior ordinario vacío en $\mathbb R^2$, pero $\operatorname{relint}D=\{(t,0):0<t<1\}$. La bola solo necesita caber dentro de la recta que contiene el segmento, al restringirla a esa recta. Si $D$ tiene dimensión completa, su interior relativo coincide con su interior ordinario.
+
+**Teorema (condición de Slater).** Consideremos un [problema convexo en forma estándar](#75-problema-convexo-en-forma-estándar), con objetivo y desigualdades convexas e igualdades afines $Ax=b$. Si existe un punto $\bar x\in\operatorname{relint}D$ tal que
+
+$$\boxed{f_i(\bar x)<0\quad (i=1,\ldots,m),\qquad A\bar x=b,}$$
+
+entonces hay dualidad fuerte: $d^*=p^*$. Si además $p^*$ es finito, el supremo dual se alcanza en algún par de multiplicadores $(\lambda^*,\nu^*)$.
+
+La idea es que existe un punto **estrictamente factible respecto de todas las desigualdades**: cumple las igualdades exactamente y todavía dispone de margen en cada desigualdad. No se exige que ese punto sea óptimo. En nuestro ejemplo $\min x^2$ con $x\geq1$, el punto $\bar x=2$ satisface $1-\bar x=-1<0$ y pertenece a $D=\mathbb R$. Por eso Slater garantiza la dualidad fuerte que antes verificamos calculando $g$ explícitamente. En cambio, el óptimo $x^*=1$ está en la frontera: no hay contradicción, porque Slater solo exige la existencia de **algún** punto estrictamente factible.
+
+Es importante separar tres afirmaciones: igualdad de valores óptimos, existencia de un óptimo dual y existencia de un óptimo primal. El teorema garantiza las dos primeras bajo las hipótesis indicadas, pero no afirma por sí solo que el ínfimo primal se alcance. Además, Slater es una condición **suficiente, no necesaria**: si no encontramos un punto estrictamente factible, no podemos concluir que exista una brecha positiva. Puede seguir habiendo dualidad fuerte.
+
+---
+
+#### 7.16.3. Caracterización max-min y punto de silla de la lagrangiana
+
+Hasta ahora hemos construido el dual minimizando primero en $x$ y maximizando después en los multiplicadores. ¿Qué ocurre si invertimos esas dos operaciones? Esta pregunta conecta el problema primal y el dual de una forma especialmente directa.
+
+Para simplificar, como en la clase, consideremos solo desigualdades $f_i(x)\leq0$, de modo que $L(x,\lambda)=f_0(x)+\lambda^Tf(x)$. Fijamos ahora un punto $x\in D$ y dejamos variar $\lambda\geq0$.
+
+- Si $x$ es factible, todos los productos $\lambda_i f_i(x)$ son no positivos. El mayor valor posible se obtiene, por ejemplo, con $\lambda=0$: vale $f_0(x)$.
+- Si $x$ no es factible, existe algún índice $i$ con $f_i(x)>0$. Podemos hacer crecer $\lambda_i$ indefinidamente, manteniendo los demás multiplicadores en cero. Entonces $L(x,\lambda)$ crece hasta $+\infty$.
+
+Por tanto,
+
+$$\sup_{\lambda\geq0}L(x,\lambda)=\begin{cases}f_0(x),&x\in M,\\+\infty,&x\in D\setminus M.\end{cases}$$
+
+Maximizar en los multiplicadores para un $x$ fijo tiene el efecto de recuperar las restricciones originales: una decisión no factible adquiere coste infinito. Si a continuación minimizamos respecto de $x$ sobre todo $D$, únicamente compiten las decisiones factibles. Así recuperamos el problema primal. Si, por el contrario, primero minimizamos respecto de $x$, obtenemos la función dual y buscamos su mayor valor. Las dos expresiones son
+
+$$\boxed{\underbrace{\sup_{\lambda\geq0}\inf_{x\in D}L(x,\lambda)}_{d^*}\ \leq\ \underbrace{\inf_{x\in D}\sup_{\lambda\geq0}L(x,\lambda)}_{p^*}.}$$
+
+No se puede intercambiar libremente el orden de las operaciones. Para cada $x$ y cada $\lambda$, el ínfimo en la primera expresión es menor o igual que $L(x,\lambda)$, y este es menor o igual que el supremo en la segunda expresión. Tomando el supremo del extremo izquierdo y luego el ínfimo del derecho se obtiene la desigualdad anterior. Es otra manera de expresar la dualidad débil; si hay dualidad fuerte, ambos órdenes dan el mismo valor.
+
+**Punto de silla primal-dual.** Supongamos que los óptimos primal y dual se alcanzan y hay dualidad fuerte. Entonces, para todo $x\in D$ y todo $\lambda\geq0$,
+
+$$\boxed{L(x^*,\lambda)\leq L(x^*,\lambda^*)\leq L(x,\lambda^*).}$$
+
+La primera desigualdad se debe a que $x^*$ es factible y $L(x^*,\lambda^*)=f_0(x^*)$. La segunda se debe a que $x^*$ minimiza $L(\cdot,\lambda^*)$, como demostramos en el [apartado 7.16.1](#7161-qué-condiciones-aparecen-cuando-las-dos-cotas-coinciden).
+
+El sentido de las desigualdades es fundamental: **minimizamos en las variables primales, pero maximizamos en las duales**. No estamos buscando un mínimo conjunto de $L(x,\lambda)$. En la parábola con $x\geq1$, para $\lambda^*=2$ tenemos $L(x,2)=(x-1)^2+1\geq1$, mientras que al fijar $x^*=1$ se obtiene $L(1,\lambda)=1$ para cualquier $\lambda\geq0$. Por tanto $(1,2)$ cumple las desigualdades de silla, aunque la dirección dual sea plana en ese punto.
+
+Esta distinción será útil cuando utilicemos Newton con multiplicadores: resolver las ecuaciones de estacionariedad de una lagrangiana no equivale a minimizarla respecto de todas sus variables, a diferencia del problema de [Newton sin restricciones](#311-newton-multidimensional-dos-interpretaciones).
+
+---
+
+#### 7.16.4. Las cuatro condiciones de Karush-Kuhn-Tucker (KKT)
+
+La [caracterización mediante la lagrangiana](#7161-qué-condiciones-aparecen-cuando-las-dos-cotas-coinciden) proporciona dos condiciones que no estaban explícitas en el problema original: la estacionariedad y la holgura complementaria. Al añadir las restricciones del primal y el signo de los multiplicadores, obtenemos un sistema que permite buscar candidatos a óptimo sin conocer de antemano ni $p^*$ ni $d^*$.
+
+Usaremos la misma convención de signos de todo este capítulo: minimizamos $f_0$, las desigualdades son $f_i\leq0$ y sumamos $\lambda_i f_i$ a $L$. Para funciones diferenciables y un punto $x^*$ interior al dominio común $D$, las condiciones se escriben:
+
+| Condición | Expresión | Interpretación |
+|---|---|---|
+| Factibilidad primal | $f_i(x^*)\leq0,\ h_j(x^*)=0$ | La decisión satisface el problema original. |
+| Factibilidad dual (signo) | $\lambda_i^*\geq0$, $\nu_j^*\in\mathbb R$ | Los multiplicadores de desigualdad no pueden ser negativos; los de igualdad son libres. |
+| Holgura complementaria | $\lambda_i^* f_i(x^*)=0$ | Las restricciones que tienen margen no contribuyen a la estacionariedad. |
+| Estacionariedad | $\nabla_x L(x^*,\lambda^*,\nu^*)=0$ | El objetivo y las restricciones ponderadas equilibran sus gradientes. |
+
+Expandiendo la última ecuación, obtenemos
+
+$$\boxed{\nabla f_0(x^*)+\sum_{i=1}^m\lambda_i^*\nabla f_i(x^*)+\sum_{j=1}^p\nu_j^*\nabla h_j(x^*)=0.}$$
+
+En ausencia de restricciones, desaparecen las dos sumas y recuperamos la condición habitual $\nabla f_0(x^*)=0$. En presencia de restricciones, en cambio, el gradiente de $f_0$ no tiene por qué anularse. Puede estar compensado por los gradientes de las restricciones: es la versión algebraica de lo que vimos en la [condición de primer orden con conjunto factible convexo](#761-condición-de-primer-orden-en-presencia-de-restricciones). Que $x^*$ sea interior a $D$ **no** significa que sea interior a $M$: puede estar sobre la frontera de una desigualdad explícita. Si hay una frontera del propio dominio en el óptimo, la fórmula de estacionariedad tal como está escrita puede requerir una condición más general; aquí seguimos la hipótesis de las diapositivas.
+
+**Cómo interpretar la holgura complementaria.** Si introducimos la holgura $s_i=-f_i(x^*)\geq0$, la condición es $\lambda_i^*s_i=0$. Hay dos posibilidades: o sobra margen ($s_i>0$), en cuyo caso $\lambda_i^*=0$, o la restricción se cumple con igualdad ($s_i=0$), en cuyo caso el producto es cero para cualquier $\lambda_i^*\geq0$. Por tanto, si $\lambda_i^*>0$, la restricción es necesariamente activa; la implicación inversa es falsa. Como ejemplo ilustrativo adicional, en $\min x^2$ sujeto a $x\geq0$, el óptimo $x^*=0$ tiene activa la restricción $-x\leq0$, pero la estacionariedad $2x-\lambda=0$ exige $\lambda^*=0$.
+
+**¿Cuándo podemos concluir que un punto KKT es un óptimo?** No hay una única respuesta para todos los problemas.
+
+| Tipo de problema diferenciable | Papel de KKT |
+|---|---|
+| Convexo, con Slater | Necesarias y suficientes (para óptimos interiores a $D$). Todo óptimo admite multiplicadores adecuados y cualquier punto KKT es globalmente óptimo. |
+| Convexo, sin Slater | Suficientes, pero pueden no ser necesarias. |
+| No convexo | Necesarias en mínimos locales bajo condiciones de regularidad adecuadas; en general no son suficientes, ni siquiera para garantizar un mínimo local. |
+
+La necesidad en el primer caso se deduce encadenando Slater (dualidad fuerte y existencia de multiplicadores si el valor es finito) con la deducción del [apartado 7.16.1](#7161-qué-condiciones-aparecen-cuando-las-dos-cotas-coinciden). Para comprender la suficiencia, en cambio, no hace falta Slater: si el primal es convexo y $\lambda^*\geq0$, entonces $L(\cdot,\lambda^*,\nu^*)$ es convexa, pues suma funciones convexas con pesos no negativos y funciones afines de las igualdades. La estacionariedad implica que $x^*$ es un mínimo global de esa función. Por tanto,
+
+$$g(\lambda^*,\nu^*)=L(x^*,\lambda^*,\nu^*)=f_0(x^*),$$
+
+con la última igualdad debida a factibilidad primal y holgura complementaria. Las cotas coinciden y ya hemos demostrado que $x^*$ es óptimo global y que los multiplicadores también son óptimos para el dual. En un primal no convexo, la lagrangiana respecto de $x$ puede no ser convexa, por lo que la estacionariedad no garantiza ese mínimo global. Esta es precisamente la parte del razonamiento que deja de funcionar.
+
+---
+
+#### 7.16.5. Ejemplo completo: resolver KKT con dos restricciones
+
+Retomemos la [parábola de 7.13](#713-dualidad-lagrangiana-mediante-un-ejemplo-completo), pero añadamos la cota superior que aparece en las diapositivas del 9 de diciembre:
+
+$$\min_{x\in\mathbb R}x^2\quad\text{s.a.}\quad 1\leq x\leq2.$$
+
+El dominio $D=\mathbb R$ no cambia, pero ahora el conjunto factible es $M=[1,2]$. Es un problema convexo porque $x^2$ es convexa y las dos desigualdades son afines. Además, $\bar x=1.5$ cumple las dos estrictamente, de modo que Slater se satisface.
+
+Escribimos las dos restricciones con la convención $\leq0$:
+
+$$f_1(x)=1-x\leq0,\qquad f_2(x)=x-2\leq0.$$
+
+Construimos la lagrangiana con un multiplicador por desigualdad:
+
+$$L(x,\lambda_1,\lambda_2)=x^2+\lambda_1(1-x)+\lambda_2(x-2).$$
+
+Las cuatro condiciones KKT son
+
+$$\begin{aligned}
+1-x&\leq0,\quad x-2\leq0,\\
+\lambda_1&\geq0,\quad\lambda_2\geq0,\\
+\lambda_1(1-x)&=0,\quad\lambda_2(x-2)=0,\\
+2x-\lambda_1+\lambda_2&=0.
+\end{aligned}$$
+
+Tenemos tres incógnitas ($x,\lambda_1,\lambda_2$) y un sistema de ecuaciones y desigualdades. La clave para resolverlo a mano es que la holgura complementaria nos permite eliminar multiplicadores al identificar qué restricciones están inactivas. No necesitamos conocer de antemano cuáles son las activas: analizamos los casos posibles.
+
+<img src="figures/66_kkt_intervalo.svg" alt="Parábola y tres casos de actividad en el intervalo factible" width="550">
+
+*Figura K1. El segmento factible $[1,2]$ tiene dos extremos y un interior. En cada caso cambia qué multiplicador puede ser distinto de cero; solo en el extremo izquierdo todas las condiciones KKT son compatibles.*
+
+**Caso 1: $x=1$.** La restricción inferior está activa y la superior es inactiva, pues $x-2=-1$. La holgura complementaria obliga a $\lambda_2=0$. Sustituyendo en la estacionariedad, $2-\lambda_1=0$, por lo que $\lambda_1=2$. Ambos multiplicadores cumplen el signo requerido: este caso es válido.
+
+**Caso 2: $1<x<2$.** Ambas restricciones son inactivas, por lo que $\lambda_1=\lambda_2=0$. La estacionariedad se reduce a $2x=0$, es decir, $x=0$. Pero no pertenece al intervalo factible: descartamos el caso.
+
+**Caso 3: $x=2$.** La restricción inferior es inactiva, por lo que $\lambda_1=0$. La estacionariedad exige $4+\lambda_2=0$, o $\lambda_2=-4$. Este valor viola la factibilidad dual, así que también descartamos el caso. Aunque $x=2$ sea factible y una restricción esté activa, no puede ser el mínimo.
+
+El único punto que satisface las cuatro condiciones es
+
+$$\boxed{x^*=1,\qquad \lambda_1^*=2,\qquad\lambda_2^*=0.}$$
+
+Por convexidad, sabemos que es el mínimo global. La cota superior añadida está inactiva en el óptimo y no modifica la solución ni el multiplicador inferior del problema original. Verifiquemos además el resultado recuperando la función dual, como en 7.13. Para multiplicadores fijos,
+
+$$L(x,\lambda_1,\lambda_2)=x^2-(\lambda_1-\lambda_2)x+\lambda_1-2\lambda_2.$$
+
+Minimizar esta parábola en todo $D=\mathbb R$ exige $2x-\lambda_1+\lambda_2=0$. Como su segunda derivada es $2>0$, el mínimo se alcanza en $x(\lambda)=(\lambda_1-\lambda_2)/2$. Sustituyendo,
+
+$$\boxed{g(\lambda_1,\lambda_2)=\lambda_1-2\lambda_2-\frac{(\lambda_1-\lambda_2)^2}{4}.}$$
+
+En los multiplicadores hallados, $g(2,0)=2-4/4=1$. Y el punto primal factible tiene coste $f_0(1)=1$. La cadena de cotas queda
+
+$$1=g(2,0)\leq d^*\leq p^*\leq f_0(1)=1.$$
+
+Por tanto $d^*=p^*=1$, la brecha óptima es cero y contamos con un certificado de optimalidad explícito. Hemos llegado al mismo resultado por dos caminos conectados: resolver KKT y verificar que la mejor cota dual coincide con el coste primal.
 
 ---
 
@@ -2994,6 +3154,28 @@ $$c^Tx=c_B^Tx_B=y^TBx_B=y^Tb=b^Ty.$$
 
 Así se entiende algebraicamente por qué el criterio de parada del simplex certifica optimalidad: produce dos soluciones factibles con el mismo valor. La dualidad no es un algoritmo desconectado del simplex, sino una manera de explicar su certificado y de extender la idea de las cotas a problemas más generales.
 
+
+---
+
+### 7.18. De KKT a los algoritmos de optimización con restricciones
+
+El recorrido desde el [problema primal](#714-del-ejemplo-a-la-formulación-general) hasta las [condiciones KKT](#7164-las-cuatro-condiciones-de-karush-kuhn-tucker-kkt) responde a tres preguntas distintas. Primero, qué debemos minimizar y qué decisiones son factibles. Segundo, cómo obtener una cota que permita certificar el valor óptimo. Tercero, qué ecuaciones y desigualdades deben cumplir las variables primales y los multiplicadores en una solución.
+
+En el [ejemplo escalar](#7165-ejemplo-completo-resolver-kkt-con-dos-restricciones) hemos podido resolver KKT a mano distinguiendo tres situaciones. Pero en un problema con muchas desigualdades, determinar cuáles están activas por enumeración puede requerir examinar un número muy grande de combinaciones. Necesitamos algoritmos que resuelvan numéricamente el sistema de optimalidad, en lugar de estudiar cada combinación por separado.
+
+```text
+Formulación primal (qué queremos optimizar)
+                 ↓
+Dualidad lagrangiana (cómo acotar el óptimo)
+                 ↓
+Condiciones KKT (cómo caracterizarlo)
+                 ↓
+Métodos de punto interior (cómo calcularlo)
+                 ↓
+CVX / MATLAB (cómo modelarlo y resolverlo)
+```
+
+La holgura complementaria $\lambda_i s_i=0$ será el punto de partida para introducir los métodos de punto interior: en la siguiente clase se estudiará cómo perturbar esa condición para construir un procedimiento numérico. Por ahora no hemos desarrollado todavía ese algoritmo ni la sintaxis de CVX; los dos quedan como continuación de esta clase del 9 de diciembre.
 
 [↑ Volver al índice](#índice)
 
@@ -3134,7 +3316,9 @@ OPTIMIZACIÓN DETERMINISTA
 │
 └── Dualidad: cotas inferiores y certificados
     ├── Lagrangiano → función dual → problema dual
-    └── Dualidad débil y fuerte
+    ├── Dualidad débil y fuerte → Slater
+    ├── Max-min → punto de silla primal-dual
+    └── KKT → factibilidad, estacionariedad y holgura complementaria
 ```
 
 ---
@@ -3153,7 +3337,10 @@ Estas son las identidades que reaparecen a lo largo del desarrollo. Sus hipótes
 | [Newton](#311-newton-multidimensional-dos-interpretaciones) | $H_kd_k=-g_k$ |
 | [Secante quasi-Newton](#313-quasi-newton-idea-general) | $B_{k+1}s_k=y_k$ |
 | [Curvatura BFGS](#315-bfgs-aproximación-de-la-hessiana) | $y_k^Ts_k>0$ |
-| [Dualidad](#716-problema-dual-brecha-de-dualidad-y-certificados-de-optimalidad) | $g(\lambda,\nu)\leq d^*\leq p^*$ |
+| [Dualidad](#716-problema-dual-brecha-de-dualidad-y-certificados-de-optimalidad) | $g(\lambda,\nu)\leq d^*\leq p^*\leq f_0(x)$ |
+| [Slater](#7162-dualidad-fuerte-la-condición-de-slater-y-el-interior-relativo) | $\bar x\in\operatorname{relint}D$, $f_i(\bar x)<0$, $A\bar x=b$ implican dualidad fuerte en el caso convexo |
+| [Punto de silla](#7163-caracterización-max-min-y-punto-de-silla-de-la-lagrangiana) | $L(x^*,\lambda)\leq L(x^*,\lambda^*)\leq L(x,\lambda^*)$ (solo desigualdades) |
+| [KKT](#7164-las-cuatro-condiciones-de-karush-kuhn-tucker-kkt) | Factibilidad primal y dual, $\nabla_x L=0$, $\lambda_i f_i=0$ |
 
 ---
 
@@ -3163,6 +3350,7 @@ Para practicar, conviene identificar primero qué cuestión plantea cada ejercic
 
 | Ejercicio | Qué practicar |
 |---|---|
+| KKT ([§7.16.5](#7165-ejemplo-completo-resolver-kkt-con-dos-restricciones)) | Resolver $\min x^2$ con $1\leq x\leq2$ mediante análisis de restricciones activas y verificar el certificado dual |
 | LP en dos dimensiones ([§8.1](#81-ejemplo-resuelto-programación-lineal-en-dos-dimensiones)) | Región factible, vértices, rectas de nivel y verificación con `linprog` |
 | Transporte ([§8.2](#82-ejemplo-resuelto-problema-de-transporte)) | Modelar transporte con variables $x_{ij}\geq0$, costes $\sum_{ij}c_{ij}x_{ij}$, capacidades de depósitos y demandas de destinos |
 | Comparación de solvers ([§5.1](#51-ejercicio-1-comparar-tres-solvers-sobre-una-función-escalar)) | Comparar `fminbnd`, `fminsearch` y `fminunc` para $10-5e^{-(x-0.5)^2}+x^2$ |
