@@ -367,21 +367,23 @@ Podemos representar el problema de la siguiente manera:
 
 **Recuadro de seguimiento 1 — ¿Qué queremos conocer?**
 
-Utilizaremos un mismo ejemplo en P.5–P.9: una variable aleatoria que toma valores $1,2,3$. Para poder comprobar las cuentas, supongamos que su verdadera ley es la siguiente, aunque en un problema real no la conoceríamos.
+Utilizaremos un mismo ejemplo a lo largo de P.5–P.9. Supongamos que una variable aleatoria $X$ puede tomar los valores $1,2,3$ y que su verdadera ley poblacional $F$ es la siguiente:
 
 ```text
-┌─ OBJETIVO: CONOCER UNA CARACTERÍSTICA DE F ────────┐
-│                                                    │
-│ Ley F (fija)            Funcional T      Parámetro │
-│ x       1    2    3     tomar la media      θ      │
-│ P(X=x) 1/2  1/4  1/4 ──────────────────►  1.75     │
-│                                                    │
-│  F es una medida; T es una función de medidas;     │
-│  θ = T(F) es un número, no una variable aleatoria. │
-└────────────────────────────────────────────────────┘
+            LEY POBLACIONAL F
+
+      Valor de X       1     2     3
+      Probabilidad    1/2   1/4   1/4
+                       │
+                       │ T: calcular la media de la ley
+                       ▼
+              θ = 1·1/2 + 2·1/4 + 3·1/4
+                       = 1.75
 ```
 
-En efecto, $\theta=1\cdot(1/2)+2\cdot(1/4)+3\cdot(1/4)=1.75$. Este valor nos servirá solo como referencia didáctica; no lo utilizaremos al construir el estimador.
+Nuestro objetivo es conocer la media poblacional $\theta=T(F)=1.75$. Conviene distinguir los tres objetos: $F$ es una ley de probabilidad; $T$ es la función que recibe una ley y devuelve su media; $\theta$ es el número obtenido al aplicar $T$ a la verdadera ley.
+
+En un problema real no conoceríamos $F$ ni, por tanto, $\theta$. Aquí los especificamos únicamente para poder comprobar las cuentas de los próximos recuadros. No utilizaremos el valor $1.75$ para construir el estimador.
 
 
 La ley $F$ es desconocida, de modo que no podemos calcular directamente $T(F)$ en general. Tendremos que utilizar la información aportada por la muestra.
@@ -414,19 +416,22 @@ Datos observados
 
 El parámetro que identifica una ley dentro de un modelo y el parámetro de interés no tienen necesariamente la misma dimensión.
 
-**Recuadro de seguimiento 2 — El modelo no es la ley.** En el ejemplo anterior, un modelo posible es el de todas las leyes sobre $\{1,2,3\}$, parametrizadas por $\eta=(p_1,p_2)$, con $p_3=1-p_1-p_2$.
+**Recuadro de seguimiento 2 — El modelo, la ley y el parámetro de interés.**
+
+Supongamos que sabemos que $X$ solo puede tomar los valores $1,2,3$, pero desconocemos sus probabilidades. Podemos considerar el modelo $\mathcal F$ formado por todas las leyes sobre esos tres valores. Basta especificar $\eta=(p_1,p_2)$, pues $p_3=1-p_1-p_2$, con $p_1,p_2\geq0$ y $p_1+p_2\leq1$.
+
+| Parámetro del modelo $\eta$ | Ley $F_\eta$: masas en $1,2,3$ | Media $T(F_\eta)$ |
+|---|---|---:|
+| $(1/2,1/4)$ | $(1/2,1/4,1/4)$ (ley verdadera del ejemplo) | 1.75 |
+| $(1/4,1/2)$ | $(1/4,1/2,1/4)$ | 2 |
+| $(3/8,1/2)$ | $(3/8,1/2,1/8)$ | 1.75 |
 
 ```text
-Modelo ℱ: colección de leyes posibles
- ├─ Fη con η = (1/2, 1/4)  ← ley verdadera del ejemplo
- ├─ Fη con η = (1/4, 1/2)  ← otra ley posible
- └─ ...
-
-η = (p₁,p₂) ── identifica ──► Fη ── T ──► θ = T(Fη)
-   2 números                  ley          1 número
+       η = (p₁,p₂) ──► Fη ────── T ──────► θ = T(Fη)
+       dos números      ley                 un número
 ```
 
-El modelo restringe las leyes posibles; el funcional extrae una característica de cada una. En este ejemplo, $\eta$ tiene dimensión dos, mientras que $\theta$ es escalar.
+El modelo $\mathcal F$ es la colección de leyes posibles; cada $\eta$ identifica una ley concreta dentro de esa colección. El funcional $T$ extrae solamente la característica que nos interesa, en este caso la media. Observá que dos leyes diferentes pueden tener la misma media: conocer $\theta$ no equivale a conocer toda la ley $F$.
 
 La distinción entre ambos modelos nos será útil cuando estudiemos las dos variantes del bootstrap: el paramétrico ([sección 2](#sec-2)) y el no paramétrico ([sección 4](#sec-4)).
 
@@ -465,25 +470,29 @@ $$
 
 Si observamos los datos $(2,4,6)$, la estimación resultante es $\overline x=4$.
 
-**Recuadro de seguimiento 3 — Dos caminos, un mismo objetivo.** Volvamos al ejemplo de P.5. Supongamos que observamos $\mathbf x=(1,2,2,3)$.
+**Recuadro de seguimiento 3 — Del parámetro desconocido a la estimación observada.**
+
+Retomemos la ley del recuadro 1. Extraemos cuatro observaciones independientes de $F$ y elegimos como estimador de su media poblacional la media muestral:
+
+$$
+s(z_1,z_2,z_3,z_4)=\frac{z_1+z_2+z_3+z_4}{4}.
+$$
 
 ```text
-┌─ POBLACIÓN ─────────────────────────────────────┐
-│ F ─────── T (media de una ley) ──────► θ = 1.75 │
-│ ley desconocida                        objetivo │
-└─────────────────────────────────────────────────┘
-
-┌─ MUESTRA ─────────────────────────────────────────┐
-│ X ─────── s (media de un vector) ───► θ̂ = s(X)    │
-│ vector aleatorio                     v. aleatoria │
-│ │ evaluación en ω₀                        │       │
-│ ▼                                         ▼       │
-│ x = (1,2,2,3) ─────── s ────────► θ̂_obs = 2       │
-│ vector observado                     número fijo  │
-└───────────────────────────────────────────────────┘
+ POBLACIÓN (fija)                 F ── T ──► θ = 1.75
+                                  │          desconocido
+                                  │ muestreo i.i.d.
+                                  ▼
+ ANTES DE OBSERVAR            X = (X₁,X₂,X₃,X₄) ── s ──► θ̂ = s(X)
+                                  │                         │
+                                  │ evaluar en ω₀           │ evaluar en ω₀
+                                  ▼                         ▼
+ DESPUÉS DE OBSERVAR          x = (1,2,2,3) ─────── s ──► θ̂_obs = 2
 ```
 
-$T$ y $s$ tienen dominios diferentes: $T$ recibe una ley y $s$ recibe un vector de números. La estimación $2$ aproxima a $1.75$ sin haber utilizado este último valor. Véase [P.5.1](#p5).
+Antes de observar los datos, $\hat\theta=s(\mathbf X)$ es una variable aleatoria, porque distintas muestras producen distintas medias. Una vez observada $\mathbf x=(1,2,2,3)$, obtenemos la estimación fija $s(\mathbf x)=8/4=2$.
+
+El funcional $T$ y la función $s$ calculan medias, pero tienen dominios diferentes: $T$ recibe una ley y $s$ recibe un vector de números. La estimación $2$ se obtiene sin conocer la media poblacional $1.75$; en este ejemplo podemos comprobar que la diferencia es $0.25$.
 
 
 #### P.6.2. Distribución muestral de un estimador
@@ -522,20 +531,32 @@ Esto muestra por qué la distribución de los datos y la distribución de un est
 El dibujo muestra tres realizaciones ilustrativas del mismo estimador, la media muestral. No constituyen su distribución exacta, sino que permiten imaginar qué ocurre al repetir el experimento.
 
 
-**Recuadro de seguimiento 4 — Dos distribuciones distintas.** Sigamos con la ley de P.5 y cuatro observaciones independientes. Consideremos el suceso $\{\hat\theta=1\}$.
+**Recuadro de seguimiento 4 — La ley de una observación y la ley de un estimador.**
+
+Si repitiéramos el muestreo de cuatro observaciones i.i.d. de la misma ley $F$, cada muestra produciría una media diferente (aunque algunas podrían coincidir):
 
 ```text
-F: ley de UNA observación Xᵢ       Ley de θ̂: media de CUATRO
-
-valor   probabilidad              valor       probabilidad
-  1         1/2                     1          (1/2)^4 = 1/16
-  2         1/4                     1.25       ...
-  3         1/4                     1.5        ...
-                                    ...        ...
-                                    3          (1/4)^4 = 1/256
+                           F (misma ley poblacional)
+                           │
+           ┌───────────────┼─────────────────┐
+           ▼               ▼                 ▼
+       (1,2,2,3)       (1,1,1,2)         (3,3,3,3)     ...
+           │ s             │ s               │ s
+           ▼               ▼                 ▼
+           2              1.25               3          ...
 ```
 
-Para que la media de cuatro observaciones sea 1, todas tienen que valer 1. Por independencia, la probabilidad es $(1/2)^4$. No es necesario enumerar toda la distribución para entender la diferencia: la ley de la media se obtiene de la ley conjunta de la muestra aplicando $s$. Y el número observado $2$ no es ninguna de esas dos leyes.
+Estas son posibles realizaciones, no una simulación ni una lista de resultados equiprobables. Comparemos ahora algunas probabilidades exactas:
+
+| Ley de una observación $X_i$ | Probabilidad | Ley de la media $\hat\theta$ | Probabilidad |
+|---|---:|---|---:|
+| $X_i=1$ | $1/2$ | $\hat\theta=1$ | $1/16$ |
+| $X_i=2$ | $1/4$ | $\hat\theta=1.25$ | $1/8$ |
+| $X_i=3$ | $1/4$ | $\hat\theta=3$ | $1/256$ |
+
+Por ejemplo, para que la media valga $1$, las cuatro observaciones deben valer $1$: por independencia, $P_F(\hat\theta=1)=(1/2)^4=1/16$. Para obtener una media de $1.25$ deben aparecer tres unos y un dos, en cualquiera de las cuatro posiciones, con probabilidad $4(1/2)^3(1/4)=1/8$.
+
+La distribución muestral $\mathcal L_F(\hat\theta)$ asigna probabilidades a todas las medias posibles, no a las observaciones individuales. La estimación $2$ del recuadro 3 es solamente uno de sus posibles valores.
 
 Esta es la dificultad fundamental del bootstrap: queremos conocer la distribución muestral de $\hat\theta$, pero esa distribución depende de una ley $F$ que normalmente desconocemos.
 
@@ -679,22 +700,25 @@ Su masa en un conjunto $B$ es la proporción de observaciones que pertenecen a �
 
 **Recuadro de seguimiento — Objetos aleatorios y sus realizaciones.**
 
+En nuestro ejemplo, el mismo resultado elemental $\omega_0$ determina las cuatro observaciones, su media y la medida empírica:
+
 ```text
- OBJETO ALEATORIO                 REALIZACIÓN EN ω₀
- ──────────────────────────────────────────────────────
+ OBJETO ALEATORIO                    REALIZACIÓN EN ω₀
+ ────────────────────────────────────────────────────────────
+ Xᵢ : Ω → ℝ                     ───► xᵢ = Xᵢ(ω₀)
+ Variable aleatoria                   Número (por ejemplo, 1)
 
- Xᵢ : Ω → ℝ                 ───►  xᵢ ∈ ℝ
- Variable aleatoria               Número
+ X : Ω → ℝ⁴                     ───► x = (1,2,2,3)
+ Vector aleatorio                     Vector de números
 
- X : Ω → ℝⁿ                 ───►  x ∈ ℝⁿ
- Muestra aleatoria                Muestra observada
+ θ̂ = s(X) : Ω → ℝ               ───► θ̂_obs = 2
+ Estimador aleatorio                  Estimación fija
 
- Pₙ : Ω → 𝒫(ℝ)              ───►  Pₙ_obs ∈ 𝒫(ℝ)
- Medida empírica aleatoria         Medida empírica fija
-                                  B ↦ Pₙ_obs(B)
-
- ──────────────────────────────────────────────────────
+ P₄ : Ω → 𝒫(ℝ)                  ───► P₄_obs = ¼δ₁ + ½δ₂ + ¼δ₃
+ Medida empírica aleatoria            Medida de probabilidad fija
 ```
+
+En particular, $P_4^{\mathrm{obs}}([1,2])=3/4$, porque tres de los cuatro datos pertenecen al intervalo. Si observáramos otra muestra, por ejemplo $(1,1,1,3)$, obtendríamos otra medida, $3\delta_1/4+\delta_3/4$. La medida empírica $P_4$ es aleatoria antes del experimento precisamente porque depende de la muestra; $P_4^{\mathrm{obs}}$ es una realización concreta de esa medida.
 
 Recordando la definición de CDF de la [sección P.3](#p3), obtenemos la **función de distribución empírica** (*empirical distribution function*, EDF):
 
@@ -731,19 +755,19 @@ $$
 
 Es la misma ley discreta utilizada como ejemplo en la sección P.3, pero ahora no la hemos supuesto conocida: la hemos construido a partir de cuatro observaciones.
 
-**Recuadro de seguimiento 5 — ¿Qué ley tenemos ahora?** Con la misma muestra del ejemplo de seguimiento:
+**Recuadro de seguimiento 5 — De la muestra a una aproximación de la ley poblacional.**
 
-```text
-                           F verdadera       P₄_obs empírica
- valor 1                       1/2               1/4
- valor 2                       1/4               1/2
- valor 3                       1/4               1/4
-                                ▲                 ▲
-                      desconocida en la     calculada a partir
-                           práctica          de x = (1,2,2,3)
-```
+Con los datos $\mathbf x=(1,2,2,3)$ construimos la medida empírica dando a cada observación un peso de $1/4$. Como el valor $2$ aparece dos veces, acumula una masa de $2/4$.
 
-La medida empírica $P_4^{\mathrm{obs}}$ y la EDF observada $F_4^{\mathrm{obs}}$ describen la misma ley: la primera asigna masas a conjuntos; la segunda proporciona probabilidades acumuladas. No son dos distribuciones distintas. La ley empírica sí es distinta de $F$ en nuestro ejemplo.
+| Valor $t$ | Masa verdadera $F(\{t\})$ | Masa empírica $P_4^{\mathrm{obs}}(\{t\})$ | CDF verdadera $F(t)$ | EDF observada $F_4^{\mathrm{obs}}(t)$ |
+|---:|---:|---:|---:|---:|
+| 1 | $1/2$ | $1/4$ | $1/2$ | $1/4$ |
+| 2 | $1/4$ | $1/2$ | $3/4$ | $3/4$ |
+| 3 | $1/4$ | $1/4$ | $1$ | $1$ |
+
+La medida empírica $P_4^{\mathrm{obs}}$ y la EDF observada $F_4^{\mathrm{obs}}$ son dos representaciones de la misma ley: la primera asigna probabilidades a conjuntos y la segunda las acumula hasta un umbral $t$. Por ejemplo, $F_4^{\mathrm{obs}}(2)=P_4^{\mathrm{obs}}(({-\infty},2])=1/4+1/2=3/4$.
+
+La verdadera ley $F$ no se conoce en la práctica. La ley empírica sí se puede calcular, y constituye una aproximación de $F$, no una copia exacta: en nuestro ejemplo las masas en $1$ y $2$ son diferentes.
 
 #### P.7.2. Principio plug-in
 
@@ -851,78 +875,51 @@ Ambos estiman la varianza poblacional, pero responden a criterios de construcci�
 
 A continuación, retomaremos el caso de la media para estudiar con mayor detalle cómo se relaciona el principio plug-in con los conceptos de funcional, estadístico y distribución empírica introducidos anteriormente.
 
-**Recuadro de seguimiento 6 — El plug-in une los dos caminos.** El siguiente diagrama utiliza la ley empírica observada, identificada con su CDF $F_4^{\mathrm{obs}}$.
+**Recuadro de seguimiento 6 — El principio plug-in une los dos caminos.**
+
+En el recuadro 3 estimamos la media poblacional directamente a partir de los datos. Ahora podemos obtener la misma estimación aplicando el funcional media a la ley empírica del recuadro 5.
 
 ```text
-┌─ 1. POBLACIÓN ──────────────────────────────────────────────┐
-│                                                             │
-│   Ley poblacional F                 Parámetro poblacional θ │
-│                                                             │
-│     t     P({t})                                            │
-│    ─────────────                                            │
-│     1      1/2                T                             │
-│     2      1/4      ────────────────────►  θ = T(F)         │
-│     3      1/4       Funcional media                        │
-│                                                             │
-│                      θ = 1·1/2 + 2·1/4 + 3·1/4             │
-│                        = 1.75                              │
-│                                                             │
-│   F es desconocida en la práctica, por lo que tampoco       │
-│   conocemos el valor de θ.                                  │
-└─────────────────────────────────────────────────────────────┘
-                          │
-                          │ Muestreo según F
-                          ▼
-                  X = (X₁,X₂,X₃,X₄)
-                     Vector aleatorio
-                          │
-                          │ Evaluación en ω₀
-                          ▼
-┌─ 2. MUESTRA OBSERVADA ──────────────────────────────────────┐
-│                                                             │
-│                  x = (1, 2, 2, 3) ∈ ℝ⁴                     │
-│                                                             │
-│          ┌───────────────────────┴────────────────────┐     │
-│          │                                            │     │
-│          ▼                                            ▼     │
-│    CAMINO PLUG-IN                              CAMINO DIRECTO│
-│                                                             │
-│    Construimos una ley                       Trabajamos con │
-│    a partir de los datos                     el vector x    │
-│          │                                            │     │
-│          │ Φ                                          │     │
-│          ▼                                            │     │
-│    Ley empírica F₄_obs                                │     │
-│                                                      │     │
-│      t     P₄_obs({t})                                │     │
-│    ───────────────────                                │     │
-│      1        1/4                                     │     │
-│      2        2/4                                     │     │
-│      3        1/4                                     │     │
-│          │                                            │     │
-│          │ T                                          │ s   │
-│          │ Funcional media                            │ Media│
-│          │ (actúa sobre una ley)                      │ muestral
-│          │                                            │     │
-│          ▼                                            ▼     │
-│                                                             │
-│    1·1/4 + 2·2/4 + 3·1/4                 (1 + 2 + 2 + 3)/4 │
-│                                                             │
-│          │                                            │     │
-│          ▼                                            ▼     │
-│                                                             │
-│      T(F₄_obs) = 2                               s(x) = 2  │
-│                                                             │
-│          └───────────────────────┬────────────────────┘     │
-│                                  ▼                          │
-│                                                             │
-│                          θ̂_obs = 2                         │
-│                                                             │
-│                  Estimación del parámetro θ                 │
-└─────────────────────────────────────────────────────────────┘
+ POBLACIÓN
+
+ F (ley verdadera) ────── T ─────► θ = T(F) = 1.75
+        │                           media desconocida
+        │ muestreo i.i.d.
+        ▼
+ X = (X₁,X₂,X₃,X₄)
+        │ observar
+        ▼
+ x = (1,2,2,3)
+        │
+        ├─────────────────────────────────────┐
+        │                                     │
+        ▼                                     ▼
+ CAMINO PLUG-IN                         CAMINO DIRECTO
+ Construir F₄_obs                       sobre el vector x
+ (masas 1/4, 2/4, 1/4)                  │
+        │                                     │
+        │ T: media de una ley                │ s: media del vector
+        ▼                                     ▼
+ 1·1/4 + 2·2/4 + 3·1/4                 (1 + 2 + 2 + 3)/4
+        │                                     │
+        ▼                                     ▼
+ T(F₄_obs) = 2                             s(x) = 2
+        └──────────────────┬──────────────────┘
+                           ▼
+                       θ̂_obs = 2
 ```
 
-Los dos caminos desde $\mathbf x$ dan el mismo resultado para la media. En el camino superior, $T$ actúa sobre una ley; en el inferior, $s$ actúa directamente sobre los cuatro datos. El desarrollo siguiente explica por qué coinciden.
+La idea del plug-in es conservar el mismo funcional $T$ que define el parámetro y cambiar únicamente la ley sobre la que se aplica:
+
+$$
+\underbrace{T(F)}_{\theta\,\text{ desconocido}}
+\quad\longrightarrow\quad
+\underbrace{T(F_4)}_{\hat\theta\,\text{ aleatorio}}
+\quad\xrightarrow{\text{observar}}\quad
+\underbrace{T(F_4^{\mathrm{obs}})}_{\hat\theta_{\mathrm{obs}}=2}.
+$$
+
+Para la media, el camino plug-in y el directo coinciden incluso antes de observar la muestra: $T(F_4)=s(\mathbf X)=\overline X$. Esto no convierte a la ley empírica en la verdadera ley, ni significa que todos los estimadores sean plug-in. El desarrollo siguiente demuestra la igualdad para la media.
 
 
 **Ejemplo.** Para el funcional media de la sección P.5,
@@ -988,12 +985,43 @@ $$
 
 el estimador calculado sobre la réplica $b$.
 
+                    MUESTRA ORIGINAL
+                   ┌─────────────────┐
+                   │  2  4  5  7  9  │
+                   └────────┬────────┘
+                            │
+                    θ̂ = 5.4
+                            │
+                 Remuestreo con reemplazo
+                            │
+          ┌─────────┬───────┴────────┬─────────┐
+          ▼         ▼                ▼         ▼
+
+       Réplica 1  Réplica 2       Réplica 3  Réplica B
+      ┌─────────┐ ┌─────────┐    ┌─────────┐ ┌─────────┐
+      │2 2 5 7 9│ │4 4 5 9 9│    │2 4 4 5 7│ │7 7 9 2 9│
+      └────┬────┘ └────┬────┘    └────┬────┘ └────┬────┘
+           │           │              │           │
+           ▼           ▼              ▼           ▼
+        θ̂*₁=5.0     θ̂*₂=6.2        θ̂*₃=4.4     θ̂*ᵦ=6.8
+           │           │              │           │
+           └───────────┴──────┬───────┴───────────┘
+                              ▼
+                 Colección de estimaciones
+
+                  {5.0, 6.2, 4.4, ..., 6.8}
+                              │
+                              ▼
+                  Distribución empírica
+                 de los estimadores remuestreados
+
 #### P.8.2. Bootstrap: una primera descripción
 
-En el **bootstrap** sustituimos la ley poblacional desconocida por una aproximación construida a partir de los datos y generamos nuevas muestras a partir de esa aproximación. Si denotamos por $\widetilde F$ la ley generadora, las dos alternativas estudiadas en el bloque son
+En el **bootstrap** sustituimos la ley poblacional desconocida por una aproximación de esa ley construida a partir de los datos y generamos nuevas muestras a partir de esa aproximación. Si denotamos por $\widetilde F$ la ley generadora (es decir, la ley que aproxima a la ley poblacional), las dos alternativas estudiadas en el bloque son
 
 $$
-\widetilde F=\begin{cases}
+\widetilde F=
+\begin{cases}
 F_{\hat\eta},&\text{bootstrap paramétrico},\\
 F_n,&\text{bootstrap no paramétrico}.
 \end{cases}
@@ -1001,43 +1029,116 @@ $$
 
 En estas expresiones se considera que la muestra original ya está observada, de modo que la ley generadora se mantiene fija al crear las réplicas.
 
-Para una muestra i.i.d., generamos $n$ observaciones independientes de $\widetilde F$ en cada réplica. En el caso no paramétrico esto equivale a seleccionar observaciones originales **con reemplazo**: después de cada selección, la observación sigue estando disponible para ser elegida de nuevo.
+Para una muestra i.i.d., generamos $n$ observaciones independientes de $\widetilde F$ en cada réplica:
+
+$$
+X_1^{*(b)},\ldots,X_n^{*(b)}
+\overset{\mathrm{i.i.d.}}{\sim}\widetilde F.
+$$
+
+En el caso **paramétrico**, las observaciones se generan a partir de la distribución paramétrica ajustada $F_{\hat\eta}$. Cada extracción es independiente de las anteriores y no modifica la ley generadora. Los valores generados no tienen por qué coincidir con los observados en la muestra original.
+
+En el caso **no paramétrico**, las observaciones se generan a partir de la distribución empírica $F_n$. Esto equivale a seleccionar observaciones originales uniformemente y **con reemplazo**: después de cada selección, la observación sigue estando disponible para ser elegida de nuevo.
+
+Por tanto, el mecanismo probabilístico es el mismo en ambos casos: generar observaciones independientes a partir de una ley que permanece fija. La diferencia reside exclusivamente en cómo se construye dicha ley generadora.
+
+**Ejemplo.** Consideremos una muestra observada $\mathbf x=(1,2,3)$ y supongamos que el estimador de interés es la media muestral, cuyo valor observado es $\hat\theta=2$.
+
+En el bootstrap paramétrico, podemos asumir un modelo normal y estimar sus parámetros por máxima verosimilitud, obteniendo $\hat\mu=2$ y $\hat\sigma^2=2/3$. En el bootstrap no paramétrico, construimos directamente la distribución empírica, que asigna una probabilidad $1/3$ a cada una de las tres observaciones originales.
+
+El procedimiento completo puede representarse esquemáticamente de la siguiente manera:
 
 ```text
-                      Datos originales
-                         [1] [2] [3]
-                              │
-                    Construir F̃ y simular
-                              │
-              ┌───────────────┼───────────────┐
-              ▼               ▼               ▼
-         [1] [1] [3]     [2] [3] [2]     [3] [3] [3]
-              │               │               │
-              ▼               ▼               ▼
-             θ̂*₁             θ̂*₂             θ̂*₃
-              └───────────────┼───────────────┘
-                              ▼
-                    Distribución de réplicas
+                                        MUESTRA ORIGINAL
+                                            [1, 2, 3]
+                                                |
+                                   Construir la ley generadora
+                                                |
+                       +------------------------+------------------------+
+                       v                                                 v
+             BOOTSTRAP PARAMETRICO                           BOOTSTRAP NO PARAMETRICO
+                       |                                                 |
+              Ajustar una normal                             Construir la ley empirica
+                   N(2, 2/3)                                            F_n
+                       |                                                 |
+             Simular de la normal                             Muestrear con reemplazo
+                       |                                                 |
+       +---------------+---------------+                 +---------------+---------------+
+       v               v               v                 v               v               v
+   Replica 1       Replica 2       Replica 3         Replica 1       Replica 2       Replica 3
+ [1.2,2.4,3.0]   [0.8,1.7,2.3]   [2.1,3.0,3.6]        [1,1,3]         [2,3,2]         [3,3,3]
+       |               |               |                 |               |               |
+       v               v               v                 v               v               v
+ Media = 2.20    Media = 1.60    Media = 2.90      Media = 1.67    Media = 2.33    Media = 3.00
+       |               |               |                 |               |               |
+       +---------------+---------------+                 +---------------+---------------+
+                       |                                                 |
+                       v                                                 v
+            {2.20, 1.60, 2.90, ...}                           {1.67, 2.33, 3.00, ...}
+                       |                                                 |
+                       v                                                 v
+            Distribucion bootstrap                            Distribucion bootstrap
+                  parametrica                                     no parametrica
 ```
 
+En ambos casos, una vez construida la ley generadora $\widetilde F$, repetimos el procedimiento de generación de muestras artificiales $B$ veces. Sobre cada réplica aplicamos la misma función estadística $s$ que utilizamos sobre la muestra original:
 
-**Recuadro de seguimiento 7 — ¿Qué se remuestrea y qué se aproxima?** En el ejemplo no paramétrico, conservamos los datos originales $(1,2,2,3)$ y su ley empírica como referencia fija.
+$$
+\hat\theta_b^*
+=
+s(\mathbf X^{*(b)}),
+\qquad b=1,\ldots,B.
+$$
+
+Obtenemos así una colección de estimaciones
+
+$$
+\hat\theta_1^*,\hat\theta_2^*,\ldots,\hat\theta_B^*,
+$$
+
+cuya distribución empírica aproxima la distribución bootstrap del estimador, es decir, su distribución muestral bajo la ley generadora $\widetilde F$.
+
+Obsérvese que la diferencia entre ambos procedimientos se encuentra exclusivamente en la construcción de $\widetilde F$. Una vez fijada esta ley, los pasos posteriores son conceptualmente idénticos.
+
+En definitiva, **el bootstrap intenta reproducir artificialmente el proceso de muestreo poblacional utilizando una aproximación de la ley poblacional desconocida**, con el objetivo de estudiar la distribución muestral del estimador de interés.
+
+
+**Recuadro de seguimiento 7 — Del muestreo original al bootstrap.**
+
+Ya hemos obtenido una estimación, $\hat\theta_{\mathrm{obs}}=2$. Ahora queremos aproximar la distribución muestral de $\hat\theta$ (recuadro 4), para estudiar cuánto podría variar la estimación. Como desconocemos $F$, en el bootstrap no paramétrico utilizamos $F_4^{\mathrm{obs}}$ como ley generadora.
 
 ```text
- REAL (no podemos repetirlo a voluntad)
- F ── muestreo ──► X ── s ──► θ̂        ley desconocida de θ̂
- ▲
- │ aproximación
- │
- F₄_obs ─ muestreo ► X* ─ s ─► θ̂*      ley bootstrap
+ MUNDO REAL (distribución que queremos conocer)
+
+ F verdadera ── 4 extracciones i.i.d. ──► X ── s ──► θ̂
+      │                                               │
+      │ aproximamos F                                 │ aproximamos
+      ▼                                               ▼ su ley
+ F₄_obs ────── 4 extracciones i.i.d. ────► X* ─ s ──► θ̂*
+
+ MUNDO BOOTSTRAP (distribución que podemos calcular)
+```
+
+La muestra original $\mathbf x=(1,2,2,3)$ permanece fija. Generamos cada réplica extrayendo cuatro datos con reemplazo, y aplicamos la misma función $s$ a cada muestra artificial:
+
+```text
+ Datos originales:  [1] [2] [2] [3]   →   θ̂_obs = 2
                          │
-        réplicas:        ▼
-        (1,1,2,3)  ───► 1.75
-        (2,2,2,2)  ───► 2.00
-        (2,3,3,3)  ───► 2.75
+                         │ remuestreo con reemplazo
+             ┌───────────┼───────────┐
+             ▼           ▼           ▼
+          (1,1,2,3)   (2,2,2,2)   (2,3,3,3)   ...
+             │           │           │
+             ▼           ▼           ▼
+           1.75         2.00        2.75       ...
+             └───────────┼───────────┘
+                         ▼
+              Distribución de las medias bootstrap
 ```
 
-La ley empírica es la distribución de **una extracción bootstrap**, no la distribución de la media bootstrap. Por ejemplo, bajo la ley empírica, cada extracción vale 1 con probabilidad $1/4$; la media de cuatro extracciones vale 1 con probabilidad $(1/4)^4=1/256$. Compará esto con $1/16$ bajo la ley verdadera en el recuadro 4. La aproximación no es necesariamente exacta.
+Estas réplicas son ilustrativas. La ley empírica $F_4^{\mathrm{obs}}$ describe **una extracción bootstrap**, mientras que la distribución bootstrap de $\hat\theta^*$ describe la media de cuatro extracciones. Por ejemplo, la probabilidad de que esa media sea $1$ es $(1/4)^4=1/256$, frente a $(1/2)^4=1/16$ en el mundo real.
+
+La ley bootstrap ideal se obtiene de todas las réplicas posibles, con sus probabilidades; generar $B$ réplicas permite aproximarla numéricamente. Aumentar $B$ mejora esa aproximación, pero no corrige por sí solo la diferencia entre la ley empírica y la verdadera ley poblacional.
 
 La idea es utilizar la variación de las réplicas para aprender acerca de la variabilidad del estimador original. La validez de esta aproximación y sus condiciones se estudian en las [secciones 1](#sec-1) a [5](#sec-5). En diseños no i.i.d. puede ser necesario adaptar el procedimiento a la estructura de los datos.
 
@@ -1048,7 +1149,56 @@ Los tests de permutaciones también generan nuevas configuraciones a partir de l
 
 #### P.9.1. Hipótesis nula y alternativa
 
-En las secciones anteriores nos preguntábamos qué valor podía tener un parámetro desconocido o cómo se distribuía su estimador. En un contraste de hipótesis formulamos una pregunta distinta: ¿son los datos compatibles con una afirmación concreta acerca de la ley que los genera?
+En las secciones anteriores estudiamos cómo utilizar una muestra para obtener información acerca de una ley poblacional desconocida $F$. En particular, nos interesaba estimar algún parámetro de dicha ley y estudiar la distribución muestral de su estimador.
+
+Ahora nos plantearemos una pregunta diferente. En lugar de preguntarnos cuánto vale un determinado parámetro, formularemos una afirmación acerca de la ley $F$ e investigaremos si los datos observados proporcionan evidencia en contra de esa afirmación.
+
+Consideremos, por ejemplo, una moneda que lanzamos diez veces. Representamos cada lanzamiento mediante una variable aleatoria:
+
+$$
+X_i=
+\begin{cases}
+1 & \text{si obtenemos cara},\\
+0 & \text{si obtenemos cruz}.
+\end{cases}
+$$
+
+Suponemos que los lanzamientos son independientes y que todos siguen la misma ley:
+
+$$
+X_i\sim\operatorname{Bernoulli}(p).
+$$
+
+El parámetro $p$ representa la probabilidad de obtener cara y es desconocido.
+
+Supongamos que observamos la siguiente muestra:
+
+$$
+\mathbf x=(1,1,1,1,0,1,1,1,1,1).
+$$
+
+Hemos obtenido nueve caras y una cruz.
+
+Con estos mismos datos podemos formular dos preguntas diferentes:
+
+```text
+            Muestra observada
+        x = (1,1,1,1,0,1,1,1,1,1)
+                     │
+          ┌──────────┴──────────┐
+          ▼                     ▼
+      ESTIMACIÓN             CONTRASTE
+
+ ¿Cuánto vale p?        ¿Podría ser p = 0.5?
+
+       p̂ = 0.9          ¿Es razonable obtener
+                         nueve caras con una
+                         moneda equilibrada?
+```
+
+En el primer caso, construimos una estimación del parámetro desconocido. En el segundo, investigamos una afirmación concreta acerca de dicho parámetro.
+
+Esta segunda pregunta es la que motiva los contrastes de hipótesis.
 
 **Definición P.17 (hipótesis estadísticas).** Sean $\mathcal F_0$ y $\mathcal F_1$ dos subconjuntos disjuntos y no vacíos del modelo estadístico $\mathcal F$. Consideraremos las hipótesis
 
@@ -1058,29 +1208,265 @@ H_0:F\in\mathcal F_0,
 H_1:F\in\mathcal F_1.
 $$
 
-Denominaremos a $H_0$ **hipótesis nula** y a $H_1$ **hipótesis alternativa**. Normalmente se toma $\mathcal F_1=\mathcal F\setminus\mathcal F_0$.
+Denominaremos a $H_0$ **hipótesis nula** y a $H_1$ **hipótesis alternativa**. Frecuentemente se toma $\mathcal F_1=\mathcal F\setminus\mathcal F_0$.
 
-**Ejemplo.** En el modelo Bernoulli, podríamos contrastar $H_0:p=1/2$ frente a $H_1:p\neq 1/2$.
+En nuestro ejemplo, el modelo estadístico es
 
-**Recuadro de seguimiento 8 — Cambiamos de pregunta, no de datos.** En nuestro ejemplo, podemos preguntarnos si el valor 3 es más frecuente de lo que afirma una determinada ley $F_0$.
+$$
+\mathcal F=
+\{\operatorname{Bernoulli}(p):p\in[0,1]\}.
+$$
+
+Si queremos investigar si la moneda está equilibrada, podemos formular:
+
+$$
+\begin{aligned}
+H_0 &: p=1/2,\\
+H_1 &: p\neq 1/2.
+\end{aligned}
+$$
+
+Equivalentemente,
+
+$$
+\mathcal F_0=
+\{\operatorname{Bernoulli}(1/2)\},
+$$
+
+$$
+\mathcal F_1=
+\{\operatorname{Bernoulli}(p):p\neq 1/2\}.
+$$
 
 ```text
- Mismos datos: x = (1,2,2,3)
-             │
-             ├─ Estimación: ¿cuánto vale la media de F?
-             │      objetivo: θ = T(F)
-             │
-             └─ Contraste: ¿es compatible F con H₀: F = F₀?
-                    frente a leyes con P(X=3) > 1/4
-                    F₀: masas (1/2,1/4,1/4)
+           Espacio de parámetros
+
+          H₁          H₀          H₁
+     ◄────────────────●────────────────►
+     0               0.5               1
+
+     Monedas       Moneda          Monedas
+     sesgadas      equilibrada     sesgadas
+     hacia cruz                    hacia cara
 ```
 
-En el contraste, la ley $F_0$ es una referencia especificada por la hipótesis, no una estimación construida a partir de $\mathbf x$.
+Cuando una hipótesis contiene una única ley poblacional, como ocurre aquí con $H_0$, se denomina **hipótesis simple**. Cuando contiene varias leyes posibles, se denomina **hipótesis compuesta**.
 
+Una vez formuladas las hipótesis, ¿cómo podemos utilizar nuestras diez observaciones para decidir si rechazamos $H_0$?
+
+La idea fundamental será suponer provisionalmente que $H_0$ es cierta y estudiar qué resultados podríamos obtener en esas condiciones. Después compararemos esos posibles resultados con el que realmente hemos observado.
+
+Si el resultado observado es suficientemente extremo bajo $H_0$, tendremos evidencia en su contra.
+
+Esto no significa que sea imposible obtener nueve caras con una moneda equilibrada. Precisamente porque es posible, necesitamos cuantificar hasta qué punto ese resultado es excepcional.
+
+---
 
 #### P.9.2. Estadístico de contraste y nivel
 
-Un **estadístico de contraste** es un estadístico $S(\mathbf X)$ elegido para detectar discrepancias entre los datos y la hipótesis nula. Su elección debe tener en cuenta el tipo de alternativa que queremos detectar. Por ejemplo, para el contraste anterior podríamos elegir $S(\mathbf X)=|\overline X-1/2|$, de manera que valores grandes representen mayor discrepancia con la hipótesis nula.
+**Elección del estadístico de contraste**
+
+Recordemos que, en las secciones anteriores, definimos un estadístico como una función medible de la muestra:
+
+$$
+s:\mathbb R^n\longrightarrow\mathbb R.
+$$
+
+Al aplicarla a la muestra aleatoria $\mathbf X$, obtenemos una variable aleatoria $s(\mathbf X)$ y, al aplicarla a una muestra observada $\mathbf x$, obtenemos un valor concreto $s(\mathbf x)$.
+
+Un **estadístico de contraste** no es un objeto matemático diferente. Es simplemente un estadístico que hemos elegido para utilizarlo en un contraste de hipótesis.
+
+En esta sección utilizaremos la letra mayúscula $S$ para identificar la función elegida como estadístico de contraste:
+
+$$
+S(\mathbf X)=s(\mathbf X).
+$$
+
+La elección de la mayúscula es únicamente una convención de notación. Seguimos trabajando con los mismos estadísticos que en las secciones anteriores.
+
+Volvamos al problema de la moneda:
+
+$$
+H_0:p=1/2,
+\qquad
+H_1:p\neq 1/2.
+$$
+
+Si la moneda está equilibrada, esperamos obtener aproximadamente cinco caras en diez lanzamientos. Por tanto, observar un número de caras muy alejado de cinco podría constituir evidencia contra $H_0$.
+
+Podemos comenzar definiendo el número de caras como el estadístico
+
+$$
+K(\mathbf X)=\sum_{i=1}^{10}X_i.
+$$
+
+Sin embargo, nos interesan tanto los resultados con muchas caras como los resultados con pocas caras. Obtener nueve caras y obtener una sola cara son resultados igualmente extremos respecto de lo que esperamos de una moneda equilibrada.
+
+Por ello, elegimos como estadístico de contraste la distancia entre el número de caras y cinco:
+
+$$
+\boxed{
+S(\mathbf X)=|K(\mathbf X)-5|
+}
+$$
+
+Veamos cómo actúa esta función sobre los distintos resultados posibles:
+
+| Número de caras $K$ | Estadístico $S=|K-5|$ |
+|---:|---:|
+| 0 | 5 |
+| 1 | 4 |
+| 2 | 3 |
+| 3 | 2 |
+| 4 | 1 |
+| 5 | 0 |
+| 6 | 1 |
+| 7 | 2 |
+| 8 | 3 |
+| 9 | 4 |
+| 10 | 5 |
+
+```text
+Número de caras K:
+
+   0   1   2   3   4   5   6   7   8   9   10
+   │   │   │   │   │   │   │   │   │   │    │
+   ▼   ▼   ▼   ▼   ▼   ▼   ▼   ▼   ▼   ▼    ▼
+   5   4   3   2   1   0   1   2   3   4    5
+
+Valor del estadístico S
+```
+
+Ahora los resultados que intuitivamente consideramos más incompatibles con una moneda equilibrada reciben valores más grandes del estadístico $S$.
+
+Esto es lo que queremos decir cuando afirmamos que un estadístico de contraste permite **detectar discrepancias entre los datos y la hipótesis nula**.
+
+También podríamos haber utilizado la media muestral:
+
+$$
+S'(\mathbf X)=\left|\overline X-\frac12\right|.
+$$
+
+En este caso,
+
+$$
+S'(\mathbf X)=\frac{S(\mathbf X)}{10},
+$$
+
+por lo que ambos estadísticos ordenan los posibles resultados exactamente de la misma manera.
+
+La elección del estadístico depende de la hipótesis que queremos investigar. Si nuestra hipótesis alternativa hubiera sido $H_1:p>1/2$, nos interesaría detectar exclusivamente un exceso de caras y podríamos utilizar directamente $S(\mathbf X)=K(\mathbf X)$.
+
+**Distribución muestral del estadístico bajo la hipótesis nula**
+
+Hemos construido un estadístico que asigna valores grandes a los resultados que consideramos más extremos respecto de $H_0$.
+
+Sin embargo, todavía no sabemos qué valores de $S$ son suficientemente grandes como para rechazar la hipótesis nula.
+
+Para responder a esta pregunta recurriremos a un concepto que ya conocemos: la distribución muestral de un estadístico.
+
+Si suponemos que $H_0$ es cierta, entonces
+
+$$
+X_i\overset{\mathrm{i.i.d.}}{\sim}
+\operatorname{Bernoulli}(1/2).
+$$
+
+Por tanto,
+
+$$
+K(\mathbf X)=\sum_{i=1}^{10}X_i
+\sim\operatorname{Binomial}(10,1/2).
+$$
+
+Conocemos, pues, la distribución muestral de $K$ bajo $H_0$:
+
+$$
+P_{H_0}(K=k)=
+\binom{10}{k}\left(\frac12\right)^{10}.
+$$
+
+Podemos calcular a partir de ella la distribución muestral de $S=|K-5|$.
+
+```text
+          Suponemos provisionalmente H₀ cierta
+                   Xᵢ ~ Bernoulli(0.5)
+                            │
+                            ▼
+                 X₁, X₂, ..., X₁₀
+                            │
+                            ▼
+                       K = Σ Xᵢ
+                            │
+                            ▼
+                    K ~ Bin(10,0.5)
+                            │
+                            ▼
+                       S = |K-5|
+                            │
+                            ▼
+                 Distribución de S bajo H₀
+```
+
+La distribución resultante es:
+
+| $S$ | Valores correspondientes de $K$ | $P_{H_0}(S=s)$ |
+|---:|:---:|---:|
+| 0 | 5 | 252/1024 |
+| 1 | 4, 6 | 420/1024 |
+| 2 | 3, 7 | 240/1024 |
+| 3 | 2, 8 | 90/1024 |
+| 4 | 1, 9 | 20/1024 |
+| 5 | 0, 10 | 2/1024 |
+
+Podemos representarla esquemáticamente:
+
+```text
+Probabilidad bajo H₀
+
+S = 0   ████████████
+S = 1   █████████████████████
+S = 2   ████████████
+S = 3   ████▌
+S = 4   █
+S = 5   ▏
+```
+
+Observamos que los valores 4 y 5 del estadístico son muy poco frecuentes cuando la moneda está equilibrada.
+
+Esta distribución constituye nuestra referencia: nos permite saber qué valores puede tomar el estadístico y con qué probabilidad, suponiendo que $H_0$ sea cierta.
+
+Obsérvese que no hemos estimado la ley poblacional a partir de la muestra observada. En este cálculo utilizamos la ley especificada por la propia hipótesis nula.
+
+**Del estadístico a la decisión: regla de rechazo**
+
+Una vez elegido el estadístico y conocida su distribución bajo $H_0$, necesitamos establecer una regla que transforme su valor en una decisión.
+
+Por ejemplo, podríamos decidir rechazar $H_0$ siempre que
+
+$$
+S(\mathbf x)\geq4.
+$$
+
+Esto equivale a rechazar la hipótesis nula cuando obtenemos cero, una, nueve o diez caras.
+
+```text
+Muestra observada x
+         │
+         ▼
+Calcular S(x)
+         │
+         ▼
+    ¿S(x) ≥ 4?
+      ╱     ╲
+    Sí       No
+    │         │
+    ▼         ▼
+Rechazar   No rechazar
+   H₀          H₀
+```
+
+Para formalizar matemáticamente esta decisión introducimos la función $\varphi$.
 
 **Definición P.18 (regla de rechazo).** Una regla de rechazo no aleatorizada es una función medible
 
@@ -1088,104 +1474,645 @@ $$
 \varphi:\mathbb R^n\longrightarrow\{0,1\},
 $$
 
-con $\varphi(\mathbf x)=1$ si rechazamos $H_0$ y $\varphi(\mathbf x)=0$ si no la rechazamos.
+donde
 
-El conjunto $C=\{\mathbf x:\varphi(\mathbf x)=1\}$ se denomina **región crítica**. Por ejemplo, si los valores grandes de $S$ son evidencia contra $H_0$, puede utilizarse una región crítica de la forma $C=\{\mathbf x:S(\mathbf x)\geq c\}$ para un umbral $c$ apropiado.
+$$
+\varphi(\mathbf x)=
+\begin{cases}
+1 & \text{si rechazamos }H_0,\\
+0 & \text{si no rechazamos }H_0.
+\end{cases}
+$$
+
+En nuestro ejemplo, esta función es
+
+$$
+\varphi(\mathbf x)=
+\begin{cases}
+1 & \text{si }S(\mathbf x)\geq4,\\
+0 & \text{si }S(\mathbf x)<4.
+\end{cases}
+$$
+
+O, utilizando una función indicadora,
+
+$$
+\boxed{
+\varphi(\mathbf x)=
+\mathbf 1_{\{S(\mathbf x)\geq4\}}
+}
+$$
+
+De manera más general, cuando los valores grandes de $S$ se consideran más extremos bajo la hipótesis nula, podemos construir una regla de rechazo mediante
+
+$$
+\varphi(\mathbf x)=
+\mathbf 1_{\{S(\mathbf x)\geq c\}},
+$$
+
+donde $c$ es un umbral que debemos determinar.
+
+La relación entre ambos objetos matemáticos es, por tanto, la siguiente:
+
+$$
+\underbrace{\mathbf x}_{\text{muestra}}
+\xrightarrow{\ S\ }
+\underbrace{S(\mathbf x)}_{\text{valor del estadístico}}
+\xrightarrow{\ \mathbf 1_{\{\cdot\geq c\}}\ }
+\underbrace{\varphi(\mathbf x)}_{\text{decisión}}.
+$$
+
+El estadístico $S$ cuantifica una característica de los datos relevante para el contraste. La función $\varphi$ utiliza ese valor para tomar una decisión.
+
+El conjunto de todas las muestras que conducen al rechazo de $H_0$ se denomina **región crítica**:
+
+$$
+C=\{\mathbf x:\varphi(\mathbf x)=1\}.
+$$
+
+Para la regla de rechazo anterior,
+
+$$
+C=\{\mathbf x:S(\mathbf x)\geq c\}.
+$$
+
+En consecuencia, el estadístico $S$, la función $\varphi$ y la región crítica $C$ son tres objetos relacionados, pero diferentes.
+
+**¿Cómo elegimos el umbral de rechazo?**
+
+Hasta ahora hemos propuesto rechazar $H_0$ cuando $S\geq4$. Pero ¿por qué cuatro y no tres o cinco?
+
+El problema es que, aunque la hipótesis nula sea cierta, podemos observar resultados extremos simplemente por azar.
+
+Por ejemplo, una moneda perfectamente equilibrada puede producir diez caras consecutivas. Si rechazáramos $H_0$ después de observar ese resultado, estaríamos cometiendo un error, pues la moneda realmente estaría equilibrada.
+
+Este error se denomina **error de tipo I**: rechazar la hipótesis nula cuando esta es cierta.
+
+Como no conocemos la verdadera ley poblacional, no podemos garantizar que nuestra decisión sea correcta en cada experimento. Lo que sí podemos hacer es diseñar una regla de rechazo cuya probabilidad de cometer este tipo de error esté controlada.
 
 **Definición P.19 (nivel de significación).** Para $0<\alpha<1$, un contraste tiene nivel $\alpha$ si
 
 $$
-\sup_{F\in\mathcal F_0}P_F(\varphi(\mathbf X)=1)\leq\alpha.
+\sup_{F\in\mathcal F_0}
+P_F(\varphi(\mathbf X)=1)
+\leq\alpha.
 $$
 
-Aquí $P_F$ denota la probabilidad bajo la ley de la muestra inducida por $F$ (i.i.d. en el caso básico). Es decir, cualquiera que sea la ley verdadera dentro de la hipótesis nula, la probabilidad de rechazarla erróneamente no supera $\alpha$.
+Es decir, cualquiera que sea la ley verdadera dentro de la hipótesis nula, la probabilidad de rechazarla erróneamente no supera $\alpha$.
+
+En el caso de una hipótesis nula simple,
+
+$$
+H_0:F=F_0,
+$$
+
+la condición se reduce a
+
+$$
+P_{F_0}(\varphi(\mathbf X)=1)
+\leq\alpha.
+$$
+
+Si utilizamos una regla de rechazo de la forma
+
+$$
+\varphi(\mathbf X)=
+\mathbf 1_{\{S(\mathbf X)\geq c\}},
+$$
+
+obtenemos
+
+$$
+P_{F_0}(\varphi(\mathbf X)=1)
+=
+P_{F_0}(S(\mathbf X)\geq c).
+$$
+
+Por tanto, debemos elegir un umbral $c$ que satisfaga
+
+$$
+\boxed{
+P_{F_0}(S(\mathbf X)\geq c)\leq\alpha.
+}
+$$
+
+Volvamos a la moneda. Supongamos que queremos diseñar un contraste de nivel $\alpha=0.05$.
+
+Podemos comparar diferentes umbrales de rechazo:
+
+| Umbral $c$ | Probabilidad de rechazo bajo $H_0$ | ¿Cumple el nivel 0.05? |
+|---:|---:|:---:|
+| 1 | 0.7539 | No |
+| 2 | 0.3438 | No |
+| 3 | 0.1094 | No |
+| 4 | 0.0215 | Sí |
+| 5 | 0.0020 | Sí |
+
+Elegimos $c=4$, puesto que es el menor umbral que satisface la condición y, entre estas reglas de rechazo, el que permite rechazar ante un mayor conjunto de resultados sin superar el nivel fijado.
+
+Nuestra regla de rechazo queda así:
 
 ```text
-                        Ley bajo H₀
-                             │
-                 ┌───────────┴────────────┐
-                 ▼                        ▼
-            No rechazar H₀            Rechazar H₀
-                                  error de tipo I
-                                  probabilidad ≤ α
+Distribución del número de caras bajo H₀
+
+K =  0   ▏                         Rechazar
+K =  1   █                         Rechazar
+K =  2   ████
+K =  3   ████████████
+K =  4   █████████████████████
+K =  5   █████████████████████████
+K =  6   █████████████████████
+K =  7   ████████████
+K =  8   ████
+K =  9   █                         Rechazar
+K = 10   ▏                         Rechazar
 ```
 
-**Ejemplo.** Con diez lanzamientos independientes de una moneda equilibrada, sea $K$ el número de caras. Podemos rechazar $H_0:p=1/2$ cuando $K\leq 1$ o $K\geq 9$.
+Bajo $H_0$, las $2^{10}=1024$ secuencias de lanzamientos son equiprobables. Las regiones de rechazo contienen $1+10+10+1=22$ secuencias.
+
+Por tanto,
+
+$$
+P_{H_0}(\varphi(\mathbf X)=1)
+=
+\frac{22}{1024}
+\approx0.0215<0.05.
+$$
+
+El nivel nominal que hemos fijado es $0.05$, mientras que la probabilidad efectiva de cometer un error de tipo I es aproximadamente $0.0215$.
+
+En un contraste discreto no siempre podemos alcanzar exactamente el nivel nominal mediante una regla no aleatorizada.
+
+Finalmente, recuperamos nuestra muestra observada, en la que obtuvimos nueve caras:
+
+$$
+S(\mathbf x)=|9-5|=4.
+$$
+
+Como $4\geq4$, rechazamos $H_0$ al nivel de significación del 5 %.
+
+**Interpretación frecuentista del nivel de significación**
+
+Imaginemos que disponemos de una moneda que sabemos que está equilibrada y repetimos muchas veces el experimento completo de diez lanzamientos.
 
 ```text
-Número de caras:     0   1   2   3   4   5   6   7   8   9  10
-Rechazar H₀:        sí  sí  no  no  no  no  no  no  no  sí  sí
-Configuraciones:     1  10  45 120 210 252 210 120  45  10   1
+                   Moneda equilibrada
+                           │
+         ┌─────────┬───────┴───────┬─────────┐
+         ▼         ▼               ▼         ▼
+    Experimento Experimento     Experimento ...
+         1           2               3
+         │           │               │
+         ▼           ▼               ▼
+       K = 6       K = 9           K = 4
+         │           │               │
+         ▼           ▼               ▼
+       S = 1       S = 4           S = 1
+         │           │               │
+         ▼           ▼               ▼
+       φ = 0       φ = 1           φ = 0
+                     │
+                     ▼
+               Error de tipo I
 ```
 
-Bajo $H_0$, las $2^{10}=1024$ secuencias de lanzamientos son equiprobables. Las dos regiones de rechazo contienen $1+10+10+1=22$ secuencias. Por tanto, el nivel efectivo es $22/1024\approx 0.0215$, inferior a 0.05. En un contraste discreto no siempre podemos alcanzar exactamente el nivel nominal.
+En algunos experimentos rechazaremos erróneamente $H_0$, aunque la moneda esté equilibrada.
 
-La condición se refiere a repeticiones del experimento bajo $H_0$. No significa que la probabilidad de que una hipótesis rechazada sea cierta sea $\alpha$.
+Si repetimos el procedimiento un número suficientemente grande de veces, la proporción de experimentos en los que cometemos este error tenderá a $0.0215$.
+
+Esto es lo que controla el nivel de significación: la frecuencia de errores de nuestro procedimiento cuando la hipótesis nula es cierta. No nos proporciona la probabilidad de que una hipótesis rechazada sea verdadera.
+
+**Recuadro de seguimiento 8 — De la hipótesis nula a la regla de rechazo.**
+
+Volvamos a los datos $\mathbf x=(1,2,2,3)$. Esta vez no queremos estimar la media: queremos investigar si el valor $3$ aparece más frecuentemente de lo que predice la ley del recuadro 1. Tomamos esa ley como referencia hipotética $F_0$:
+
+$$
+H_0:F=F_0,\qquad H_1:P_F(X=3)>1/4,
+$$
+
+con masas de $F_0$ iguales a $(1/2,1/4,1/4)$ en $1,2,3$, respectivamente. $H_0$ especifica una ley completa, mientras que $H_1$ se concentra en una característica: un exceso de observaciones iguales a $3$. No pretende abarcar todas las leyes distintas de $F_0$. Elegimos por ello el estadístico
+
+$$
+S(\mathbf X)=\sum_{i=1}^{4}\mathbf 1_{\{X_i=3\}}.
+$$
+
+```text
+ BAJO H₀                              MUESTRA OBSERVADA
+ F = F₀                               x = (1,2,2,3)
+    │                                          │
+    ▼                                          ▼
+ P(Xᵢ = 3) = 1/4                      Contar los valores 3
+    │                                          │
+    ▼                                          ▼
+ S ~ Binomial(4,1/4)                  S(x) = 1
+```
+
+Bajo $H_0$, cada indicador es Bernoulli$(1/4)$ y los cuatro son independientes. Por tanto, conocemos la distribución nula de $S$. Para diseñar una regla de rechazo de la forma $S\geq c$ al nivel $\alpha=0.05$, comparamos sus probabilidades de cola:
+
+| Umbral $c$ | $P_{H_0}(S\geq c)$ | ¿Cumple el nivel 0.05? |
+|---:|---:|:---:|
+| 1 | $175/256\approx0.6836$ | No |
+| 2 | $67/256\approx0.2617$ | No |
+| 3 | $13/256\approx0.0508$ | No |
+| 4 | $1/256\approx0.0039$ | Sí |
+
+Elegimos $c=4$, el menor umbral admisible. Así, $\varphi(\mathbf x)=\mathbf 1_{\{S(\mathbf x)\geq4\}}$. La región crítica contiene únicamente la muestra $(3,3,3,3)$; la probabilidad efectiva de error de tipo I es $1/256$, menor que el nivel nominal del 5 %.
+
+Como hemos observado un solo $3$, $S(\mathbf x)=1<4$: **no rechazamos $H_0$**. El siguiente recuadro recuperará este resultado utilizando el p-valor en lugar de fijar primero el umbral de rechazo.
+
+---
 
 #### P.9.3. p-valor
 
-En lugar de fijar de antemano un umbral para el estadístico, podemos cuantificar lo extremo que resulta el valor observado respecto de una distribución de referencia bajo la hipótesis nula.
+**Motivación**
+
+Hasta ahora hemos seguido el siguiente procedimiento:
+
+```text
+Fijar un nivel de significación α
+                │
+                ▼
+Conocer la distribución de S bajo H₀
+                │
+                ▼
+Determinar un umbral de rechazo c
+                │
+                ▼
+Calcular S(x) y compararlo con c
+                │
+                ▼
+      Rechazar o no rechazar H₀
+```
+
+Este procedimiento nos proporciona una decisión para un nivel de significación concreto.
+
+Sin embargo, también podría interesarnos cuantificar directamente hasta qué punto es extremo el resultado observado, sin limitarnos inicialmente a una decisión binaria.
+
+Para ello introducimos el **p-valor**.
+
+Recuperemos la distribución de nuestro estadístico bajo la hipótesis nula y señalemos el valor que hemos observado:
+
+```text
+Distribución de S bajo H₀
+
+S = 0   ████████████
+S = 1   █████████████████████
+S = 2   ████████████
+S = 3   ████▌
+S = 4   █                      ◄── Valor observado
+S = 5   ▏                      ◄── Valor más extremo
+```
+
+Hemos observado $s_{\mathrm{obs}}=4$.
+
+Queremos calcular la probabilidad de que, si $H_0$ fuera cierta, obtuviéramos un valor del estadístico al menos tan extremo como el observado.
+
+Como hemos construido $S$ de manera que sus valores grandes representan resultados más extremos, esta probabilidad es
+
+$$
+p_{\mathrm{obs}}=
+P_{H_0}(S\geq4).
+$$
+
+Debemos incluir tanto el valor observado como todos los valores más extremos:
+
+$$
+\begin{aligned}
+p_{\mathrm{obs}}
+&=P_{H_0}(S=4)+P_{H_0}(S=5)\\
+&=\frac{20}{1024}+\frac{2}{1024}\\
+&=\frac{22}{1024}\\
+&\approx0.0215.
+\end{aligned}
+$$
+
+Es decir, si la moneda estuviera equilibrada, la probabilidad de obtener un resultado al menos tan extremo como el que hemos observado sería aproximadamente del 2.15 %.
+
+Obsérvese que, como estamos realizando un contraste bilateral, consideramos extremos tanto un exceso como un defecto de caras.
+
+```text
+    Resultados al menos tan extremos
+           como el observado
+
+    ▼   ▼                           ▼   ▼
+    0   1   2   3   4   5   6   7   8   9   10
+    █████                           █████
+    └───┘                           └───┘
+ Cola izquierda                   Cola derecha
+
+           S = |K-5| ≥ 4
+
+    p_obs = P(K ≤ 1) + P(K ≥ 9)
+```
+
+En general, cuando conocemos la distribución nula de un estadístico $S$ y sus valores grandes representan resultados más extremos, podemos construir el p-valor observado mediante
+
+$$
+\boxed{
+p_{\mathrm{obs}}
+=
+P_{H_0}(S\geq s_{\mathrm{obs}})
+}
+$$
+
+donde
+
+$$
+s_{\mathrm{obs}}=S(\mathbf x).
+$$
+
+La fórmula anterior compara nuestro resultado con la distribución muestral del estadístico bajo la hipótesis nula.
+
+En el caso de una distribución continua, puede representarse esquemáticamente como el área de una cola:
+
+```text
+Densidad de S bajo H₀
+
+           ╭─────╮
+          ╱       ╲
+         ╱         ╲
+        ╱           ╲
+ ______╱             ╲░░░░░░░░______
+──────────────────────│──────────────► s
+                      │
+                     s_obs
+
+                   ░ Área = p_obs
+```
+
+En una hipótesis nula simple, la distribución de referencia viene determinada por la única ley poblacional que contiene $H_0$. En hipótesis compuestas, la elección de esta distribución requiere una justificación adicional.
+
+**Relación entre el p-valor y el nivel de significación**
+
+El p-valor permite tomar una decisión mediante una regla especialmente sencilla:
+
+$$
+\varphi(\mathbf x)=
+\mathbf 1_{\{p(\mathbf x)\leq\alpha\}}.
+$$
+
+Es decir, rechazamos $H_0$ cuando
+
+$$
+\boxed{p_{\mathrm{obs}}\leq\alpha.}
+$$
+
+En nuestro ejemplo, hemos obtenido $p_{\mathrm{obs}}\approx0.0215$. Por tanto:
+
+| Nivel de significación $\alpha$ | Decisión |
+|---:|---|
+| 0.10 | Rechazamos $H_0$ |
+| 0.05 | Rechazamos $H_0$ |
+| 0.025 | Rechazamos $H_0$ |
+| 0.01 | No rechazamos $H_0$ |
+
+Para esta familia de reglas de rechazo, el p-valor es el menor nivel de significación al que rechazaríamos la hipótesis nula.
+
+En la práctica, el nivel de significación utilizado para tomar la decisión debe establecerse antes de examinar los resultados.
+
+**El p-valor como estadístico**
+
+Hasta ahora hemos hablado del p-valor observado, que es un número concreto calculado a partir de nuestra muestra.
+
+Sin embargo, si realizáramos otro experimento, obtendríamos otra muestra, otro valor de $S$ y, en consecuencia, otro p-valor.
+
+```text
+Muestra aleatoria X
+         │
+         ▼
+       S(X)
+         │
+         ▼
+       p(X)
+```
+
+Por tanto, el propio p-valor es también un estadístico: una función de la muestra aleatoria.
+
+Esta observación permite definir formalmente qué propiedades debe satisfacer un p-valor para que pueda utilizarse en un contraste de hipótesis.
 
 **Definición P.20 (p-valor válido).** Un p-valor es un estadístico $p(\mathbf X)$ con valores en $[0,1]$ tal que, para todo $u\in[0,1]$ y toda ley $F\in\mathcal F_0$,
 
 $$
+\boxed{
 P_F(p(\mathbf X)\leq u)\leq u.
+}
 $$
 
-En particular, la regla que rechaza cuando $p(\mathbf X)\leq\alpha$ tiene nivel $\alpha$, pues basta aplicar la definición con $u=\alpha$.
+La notación $p(\mathbf X)$ representa aquí el estadístico denominado p-valor, no el parámetro $p$ de la distribución Bernoulli.
 
-**¿Cómo se interpreta la desigualdad?** Si el contraste tiene un p-valor válido y $H_0$ es cierta, el suceso $p(\mathbf X)\leq u$ tiene probabilidad como máximo $u$. Para un p-valor discreto, la función de distribución puede quedar por debajo de la diagonal.
+¿Por qué exigimos esta propiedad?
+
+Recordemos que queremos rechazar $H_0$ cuando el p-valor sea menor o igual que $\alpha$. La probabilidad de rechazar erróneamente $H_0$, suponiendo que la verdadera ley pertenece a $\mathcal F_0$, es entonces
+
+$$
+\begin{aligned}
+P_F(\varphi(\mathbf X)=1)
+&=P_F(p(\mathbf X)\leq\alpha)\\
+&\leq\alpha.
+\end{aligned}
+$$
+
+Por tanto, la definición de p-valor válido garantiza precisamente que la regla de rechazo construida a partir de él controle el error de tipo I.
+
+**Distribución muestral del p-valor**
+
+Como el p-valor es un estadístico, también posee una distribución muestral.
+
+Podemos calcular, para cada resultado posible de nuestro experimento, el p-valor que obtendríamos:
+
+| Número de caras $K$ | $S=\lvert K-5\rvert$ | p-valor |
+|:---:|---:|---:|
+| 0, 10 | 5 | 0.0020 |
+| 1, 9 | 4 | 0.0215 |
+| 2, 8 | 3 | 0.1094 |
+| 3, 7 | 2 | 0.3438 |
+| 4, 6 | 1 | 0.7539 |
+| 5 | 0 | 1.0000 |
+
+Ahora podemos preguntarnos, por ejemplo, cuál es la probabilidad de obtener un p-valor menor o igual que 0.05 cuando la moneda está equilibrada.
+
+Consultando la tabla, vemos que esto solamente sucede cuando obtenemos cero, una, nueve o diez caras. Por tanto,
+
+$$
+P_{H_0}(p(\mathbf X)\leq0.05)
+=
+\frac{22}{1024}
+\approx0.0215
+\leq0.05.
+$$
+
+Esta es una ilustración concreta de la propiedad que acabamos de exigir en la definición P.20.
+
+En general, la función de distribución del p-valor bajo $H_0$ debe satisfacer
+
+$$
+F_p(u)=P_{H_0}(p(\mathbf X)\leq u)\leq u.
+$$
 
 ![CDF exacta del p-valor unilateral de diez lanzamientos de una moneda equilibrada, frente a la diagonal u](figures/preliminares/p28_validez.png)
 
-El gráfico muestra la función $u\mapsto P_{H_0}(p(\mathbf X)\leq u)$ (escalones) y el límite $u$ (diagonal). En este ejemplo exacto, el p-valor unilateral es $P_{H_0}(K\geq k_{\mathrm{obs}})$. Los escalones explican visualmente por qué algunos niveles nominales no se alcanzan exactamente.
+El gráfico ilustra esta misma propiedad para un contraste unilateral, en el que se utiliza $K$ directamente como estadístico de contraste.
 
-Una construcción habitual, cuando la distribución nula de $S$ es conocida y sus valores grandes son más extremos, es calcular
+La diagonal representa la función $u\mapsto u$, mientras que los escalones representan la función de distribución del p-valor. La segunda nunca supera a la primera.
+
+En un contraste discreto, el p-valor solamente puede tomar determinados valores, por lo que su función de distribución presenta escalones. En el caso de una hipótesis nula simple y una construcción mediante una distribución nula continua, el p-valor tiene distribución uniforme en $[0,1]$, y ambas curvas coinciden.
+
+**¿Qué significa y qué no significa un p-valor?**
+
+Un p-valor pequeño indica que el resultado observado es extremo según la distribución de referencia establecida por $H_0$ y el estadístico elegido.
+
+No significa que la probabilidad de que $H_0$ sea verdadera sea pequeña.
+
+En nuestro ejemplo,
 
 $$
-p_{\mathrm{obs}}=P_{H_0}(S\geq s_{\mathrm{obs}}),
-\qquad s_{\mathrm{obs}}=S(\mathbf x).
+P_{H_0}(S\geq s_{\mathrm{obs}})
+\approx0.0215
 $$
 
-Aquí $P_{H_0}$ se refiere a una distribución nula bien especificada, por ejemplo, la de una hipótesis nula simple (una única ley). Con hipótesis compuestas o distribuciones condicionales se necesita justificar la referencia utilizada. En las pruebas de permutaciones veremos cómo construirla y cómo tratar los empates.
+no significa que
+
+$$
+P(H_0\text{ cierta}\mid\mathbf X=\mathbf x)
+=0.0215.
+$$
+
+Son probabilidades conceptualmente diferentes. La primera se calcula suponiendo que $H_0$ es cierta. La segunda requeriría un marco probabilístico adicional que asignara probabilidades a las propias hipótesis.
+
+De la misma manera, no rechazar $H_0$ tampoco demuestra que esta sea verdadera: simplemente significa que no hemos encontrado suficiente evidencia para rechazarla mediante el procedimiento utilizado.
+
+**Recuadro de seguimiento 9 — El p-valor observado y su validez.**
+
+Continuamos el contraste del recuadro 8: $H_0:F=F_0$, $H_1:P_F(X=3)>1/4$ y $S(\mathbf X)$ cuenta los valores iguales a $3$. La distribución de referencia es $S\sim\operatorname{Binomial}(4,1/4)$ bajo $H_0$. Con nuestra muestra $\mathbf x=(1,2,2,3)$, hemos observado $s_{\mathrm{obs}}=1$.
 
 ```text
-  Distribución de S bajo H₀ (ilustración continua)
+ Distribución de S bajo H₀             Cola del p-valor
 
-            ╭────╮
-           ╱      ╲
-         ╱          ╲
-  _____╱              ╲
-  ────────────────────│▒╲▒▒▒▒▒▒▒_____──► s
-                      │
-                     s_obs
+ S = 0       81/256   ████████████     No se incluye
+ S = 1      108/256   ████████████████ ◄── Valor observado
+ S = 2       54/256   ████████         ┐
+ S = 3       12/256   ██               ├─ Más extremos
+ S = 4        1/256   ▏                ┘
 
-                     Área de la cola derecha = p_obs
+             p_obs = (108 + 54 + 12 + 1)/256
 ```
 
+El p-valor suma la probabilidad de obtener el valor observado o uno mayor, porque la alternativa es unilateral de cola derecha:
 
-Un p-valor pequeño indica que el resultado observado es extremo según esa referencia nula. No representa la probabilidad de que $H_0$ sea verdadera.
+$$
+p_{\mathrm{obs}}=P_{H_0}(S\geq1)
+=1-\left(\frac34\right)^4
+=\frac{175}{256}\approx0.6836.
+$$
 
-**Recuadro de seguimiento 9 — De la hipótesis al p-valor.** Retomemos la hipótesis simple del recuadro 8. Para detectar una frecuencia alta del valor 3, elegimos como estadístico $S(\mathbf X)=\sum_{i=1}^4\mathbf 1_{\{X_i=3\}}$.
+Es decir, si la ley poblacional fuera $F_0$, aproximadamente el 68.4 % de las muestras de tamaño cuatro contendrían al menos un $3$. No es un resultado extremo y, como $p_{\mathrm{obs}}>0.05$, no rechazamos $H_0$, igual que en el recuadro 8.
 
-```text
- H₀: F = F₀                           Datos x = (1,2,2,3)
-        │                                         │
-        │ distribución de S bajo H₀               │ aplicar S
-        ▼                                         ▼
- S      0      1      2      3      4           s_obs = 1
- P   81/256 108/256 54/256 12/256 1/256            │
-               └──────── cola derecha ────────────┘
-                          p_obs = 175/256
-```
+Pero el p-valor observado es solo una realización del estadístico $p(\mathbf X)$. Si repitiéramos el muestreo, podríamos obtener los siguientes p-valores:
 
-Bajo $H_0$, cada observación vale 3 con probabilidad $1/4$, de manera independiente. Las probabilidades del diagrama corresponden al número de éxitos en cuatro ensayos. El p-valor unilateral es $P_{H_0}(S\geq1)=1-(3/4)^4\approx0.684$. Aquí no estamos aproximando la distribución muestral de la media: calculamos la distribución de otro estadístico bajo una ley nula especificada.
+| $S(\mathbf X)$ | $P_{H_0}(S=s)$ | p-valor $P_{H_0}(S\geq s)$ |
+|---:|---:|---:|
+| 0 | $81/256$ | $1$ |
+| 1 | $108/256$ | $175/256$ |
+| 2 | $54/256$ | $67/256$ |
+| 3 | $12/256$ | $13/256$ |
+| 4 | $1/256$ | $1/256$ |
+
+Por ejemplo, bajo $H_0$ solo obtenemos un p-valor menor o igual que $0.05$ cuando $S=4$:
+
+$$
+P_{H_0}(p(\mathbf X)\leq0.05)=\frac{1}{256}\leq0.05.
+$$
+
+De hecho, en cada valor posible $u$ del p-valor, la probabilidad acumulada $P_{H_0}(p(\mathbf X)\leq u)$ es exactamente $u$; entre esos valores permanece constante y no supera $u$. Por ello, este procedimiento produce un **p-valor válido** según la definición P.20, aunque su distribución no sea uniforme.
+
+La validez es una propiedad del procedimiento bajo $H_0$, no del número $0.6836$ considerado aisladamente. No rechazar $H_0$ tampoco demuestra que $F=F_0$: solamente indica que el contraste no ha encontrado suficiente evidencia de un exceso de valores iguales a $3$.
+
+---
 
 #### P.9.4. ¿Qué ocurre si no conocemos la distribución nula?
 
-Para calcular el p-valor anterior necesitamos conocer la distribución de $S$ bajo $H_0$. En ocasiones esta distribución puede obtenerse analíticamente. En otras, no es sencillo hacerlo.
+En los dos ejemplos anteriores hemos podido realizar el contraste porque conocíamos la distribución muestral del estadístico bajo $H_0$.
 
-La segunda parte del bloque estudiará una forma de construir esa referencia mediante permutaciones de los datos. Su fundamento será una propiedad de simetría de la distribución conjunta de las observaciones, llamada intercambiabilidad, que definiremos formalmente en la [sección 6](#sec-6). Por ahora basta retener que no cualquier reordenamiento de cualquier conjunto de datos es válido: la justificación depende de la hipótesis nula y del diseño del experimento.
+En particular, hemos seguido los siguientes pasos:
+
+```text
+  Hipótesis nula H₀
+          │
+          ▼
+  Ley poblacional bajo H₀
+          │
+          ▼
+  Ley de la muestra aleatoria X
+          │
+          ▼
+  Distribución muestral de S(X)
+          │
+          ▼
+  Comparación con el valor observado
+          │
+          ▼
+        p-valor
+```
+
+En estos ejemplos, el paso más importante, obtener la distribución de $S$ bajo $H_0$, pudo resolverse analíticamente utilizando la distribución binomial.
+
+Sin embargo, en problemas más complejos podemos encontrarnos con estadísticos cuya distribución bajo la hipótesis nula no conocemos o resulta difícil de calcular.
+
+```text
+         Datos observados x
+                 │
+                 ▼
+          Calcular S(x)
+                 │
+                 ▼
+              s_obs
+                 │
+                 │       ¿Con qué distribución
+                 │        debemos compararlo?
+                 │                 │
+                 │                 ▼
+                 └───────────────  ?
+                                   │
+                                   ▼
+                     No podemos calcular todavía
+                              el p-valor
+```
+
+Este será precisamente uno de los problemas que abordaremos mediante las técnicas de remuestreo.
+
+En particular, estudiaremos cómo las **pruebas de permutaciones** permiten construir, bajo determinadas condiciones, una distribución de referencia válida para el contraste sin necesidad de conocer analíticamente la distribución muestral del estadístico.
+
+Su fundamento será una propiedad de simetría de la distribución conjunta de las observaciones denominada intercambiabilidad, que definiremos formalmente en la [sección 6](#sec-6).
+
+Por ahora, basta comprender que las permutaciones no introducen una nueva manera de interpretar los contrastes de hipótesis. Introducen una manera de obtener la distribución de referencia que necesitamos para realizar esos contrastes.
+
+```text
+                      Contraste de hipótesis
+                                │
+                                ▼
+                 Necesitamos una distribución
+                     de referencia bajo H₀
+                                │
+               ┌────────────────┴────────────────┐
+               ▼                                 ▼
+      Podemos obtenerla                 No podemos obtenerla
+       analíticamente                    fácilmente de forma
+                                              analítica
+               │                                 │
+               ▼                                 ▼
+     Ejemplo: distribución              Podemos recurrir a
+           binomial                     permutaciones válidas,
+                                        si H₀ y el diseño
+                                         lo permiten
+               │                                 │
+               └────────────────┬────────────────┘
+                                ▼
+                  Comparar el valor observado
+                    con dicha distribución
+                                │
+                                ▼
+                             p-valor
+```
 
 <a id="p10"></a>
 ### P.10. Relación entre los dos métodos del bloque
